@@ -5,6 +5,8 @@ import { CLAY_ASSETS } from '../../assets/clay';
 import { useOrbit } from '../../context/OrbitContext';
 import { ToastBanner } from '../ui/ToastBanner';
 import { GamificationModals } from '../modals/GamificationModals';
+import { OfflineBanner } from '../pwa/PwaStatusWidgets';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -28,6 +30,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { profile, formatNumber } = useOrbit();
+  const { canPromptInstall, promptInstall } = usePwaInstall();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const avatarSrc =
@@ -183,8 +186,21 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </nav>
 
-        {/* Bottom Player Status Card */}
-        <div className="p-gutter-md border-t border-outline-variant">
+        {/* Bottom Player Status Card + Optional Desktop PWA Install */}
+        <div className="p-gutter-md border-t border-outline-variant flex flex-col gap-gutter-sm">
+          {canPromptInstall && (
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className={`w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-intelecto-container border border-intelecto/35 py-2 font-label text-label-sm text-on-intelecto-container hover:bg-primary hover:text-on-primary transition-colors ${
+                sidebarCollapsed ? 'px-0' : 'px-3'
+              }`}
+              title={t('pwa.installTitle')}
+            >
+              <span className="material-symbols-outlined text-title-md">download</span>
+              {!sidebarCollapsed && <span>{t('pwa.installCta')} PWA</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigate('/perfil')}
@@ -225,7 +241,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Content Area (Mobile-first max-w-md centered, expands cleanly on lg+) */}
       <div className="flex-1 min-w-0 bg-surface gemini-top-glow relative flex flex-col">
-        <div className="w-full max-w-md lg:max-w-3xl mx-auto flex-1 flex flex-col relative">
+        <div className="w-full max-w-md lg:max-w-4xl mx-auto flex-1 flex flex-col relative">
+          <OfflineBanner />
           {children}
         </div>
 

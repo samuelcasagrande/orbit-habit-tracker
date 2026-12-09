@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth } from '../context/AuthContext';
 import { useOrbit } from '../context/OrbitContext';
+import { usePwaInstall } from '../hooks/usePwaInstall';
+import {
+  getActivePushSubscription,
+  getNotificationPermission,
+  sendLocalTestNotification,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+  type PushPermissionState,
+} from '../services/pushNotifications';
 import type { Language, NotificationPrefs } from '../types/orbit';
 
 const LANGUAGE_CARDS: { code: Language; label: string }[] = [
@@ -33,11 +42,24 @@ export const SettingsScreen: React.FC = () => {
     exportMockDataJson,
     showToast,
   } = useOrbit();
+  const { isInstalled, canPromptInstall, isIosSafari, promptInstall } = usePwaInstall();
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
+
+  // Web Push device state
+  const [permission, setPermission] = useState<PushPermissionState>(getNotificationPermission);
+  const [hasPushSub, setHasPushSub] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    void getActivePushSubscription().then((sub) => {
+      setHasPushSub(Boolean(sub));
+      setPermission(getNotificationPermission());
+    });
+  }, []);
 
   const googleConnected = isCloudMode ? linkedProviders.google : profile.connectedProviders.google;
   const facebookConnected = isCloudMode
@@ -50,6 +72,51 @@ export const SettingsScreen: React.FC = () => {
     { key: 'streakRiskAlert', label: t('settings.streakRisk') },
     { key: 'perfectDaySummary', label: t('settings.perfectDaySummary') },
   ];
+
+  const handleEnableOrDisablePush = async () => {
+    setPushBusy(true);
+    try {
+      if (hasPushSub) {
+        await unsubscribeFromWebPush(user?.id ?? null);
+        setHasPushSub(false);
+        showToast(t('push.unsubscribedToast'));
+      } else {
+        const res = await subscribeToWebPush(user?.id ?? null);
+        setPermission(getNotificationPermission());
+        if (res.status === 'subscribed') {
+          setHasPushSub(true);
+          showToast(t('push.subscribedToast'));
+        } else if (res.status === 'local_granted') {
+          showToast(t('push.localGrantedToast'));
+        } else if (res.status === 'denied') {
+          showToast(t('push.deniedToast'));
+        } else if (res.message) {
+          showToast(res.message);
+        }
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    const ok = await sendLocalTestNotification(t('push.testSentTitle'), t('push.testSentBody'));
+    setPermission(getNotificationPermission());
+    showToast(ok ? t('push.testSentToast') : t('push.deniedToast'));
+  };
+
+  const handleInstallClick = async () => {
+    if (canPromptInstall) {
+      const outcome = await promptInstall();
+      if (outcome === 'accepted') {
+        showToast(t('pwa.installAcceptedToast'));
+      }
+    } else if (isIosSafari) {
+      showToast(t('pwa.iosTip'));
+    } else {
+      showToast(t('pwa.installManualToast'));
+    }
+  };
 
   const handleProviderClick = async (provider: 'google' | 'facebook') => {
     if (!isCloudMode) {
@@ -85,6 +152,24 @@ export const SettingsScreen: React.FC = () => {
     await signOut();
     navigate('/login');
   };
+
+  const pushBadgeLabel =
+    permission === 'unsupported'
+      ? t('push.statusUnsupported')
+      : permission === 'denied'
+        ? t('push.statusBlocked')
+        : hasPushSub
+          ? t('push.statusActive')
+          : permission === 'granted'
+            ? t('push.statusLocal')
+            : t('push.statusOff');
+
+  const pushBadgeColor =
+    hasPushSub || permission === 'granted'
+      ? 'text-vitalidade'
+      : permission === 'denied'
+        ? 'text-error'
+        : 'text-on-surface-variant';
 
   return (
     <AppShell showBottomNav={false}>
@@ -239,11 +324,14 @@ export const SettingsScreen: React.FC = () => {
           </div>
         </section>
 
-        {/* Section 3: Notifications & Reminders */}
+        {/* Section 3: Notifications & Reminders (Live Web Push + Test Notification) */}
         <section aria-labelledby="notif-heading" className="flex flex-col gap-gutter-sm">
-          <h2 id="notif-heading" className="font-label text-label-sm text-on-surface-variant px-1">
-            {t('settings.notificationsSection')}
-          </h2>
+          <div className="flex items-center justify-between px-1">
+            <h2 id="notif-heading" className="font-label text-label-sm text-on-surface-variant">
+              {t('settings.notificationsSection')}
+            </h2>
+            <span className={`font-label text-label-sm ${pushBadgeColor}`}>{pushBadgeLabel}</span>
+          </div>
 
           <div className="rounded-lg bg-surface-container border border-outline-variant divide-y divide-outline-variant">
             {notificationRows.map((row) => {
@@ -277,16 +365,75 @@ export const SettingsScreen: React.FC = () => {
                 </div>
               );
             })}
+
+            {/* Device Web Push Action Row */}
+            {permission !== 'unsupported' && (
+              <div className="p-gutter-lg flex flex-wrap items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  disabled={pushBusy || permission === 'denied'}
+                  onClick={() => void handleEnableOrDisablePush()}
+                  className={`flex-1 inline-flex items-center justify-center gap-gutter-xs rounded-full px-4 py-2.5 font-label text-label-sm transition-colors disabled:opacity-50 ${
+                    hasPushSub
+                      ? 'bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-error'
+                      : 'bg-intelecto-container border border-intelecto/40 text-on-intelecto-container hover:bg-primary hover:text-on-primary'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-title-md">
+                    {hasPushSub ? 'notifications_off' : 'notifications_active'}
+                  </span>
+                  <span>{hasPushSub ? t('push.disableBtn') : t('push.enableBtn')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={permission === 'denied'}
+                  onClick={() => void handleTestNotification()}
+                  className="inline-flex items-center justify-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-4 py-2.5 font-label text-label-sm text-on-surface hover:border-intelecto/40 disabled:opacity-50 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-title-md text-moeda">
+                    send
+                  </span>
+                  <span>{t('push.testBtn')}</span>
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Section 4: Data & App */}
+        {/* Section 4: Data & App (+ PWA Install Row) */}
         <section aria-labelledby="dados-heading" className="flex flex-col gap-gutter-sm">
           <h2 id="dados-heading" className="font-label text-label-sm text-on-surface-variant px-1">
             {t('settings.dataSection')}
           </h2>
 
           <div className="rounded-lg bg-surface-container border border-outline-variant divide-y divide-outline-variant">
+            {/* PWA Install Row */}
+            <button
+              type="button"
+              disabled={isInstalled}
+              onClick={() => void handleInstallClick()}
+              className="w-full p-gutter-lg flex items-center justify-between gap-gutter-md text-left hover:bg-surface-container-high disabled:hover:bg-transparent transition-colors duration-state-change"
+            >
+              <div className="flex flex-col">
+                <span className="font-body text-body-md text-on-surface font-semibold">
+                  {t('pwa.installRowTitle')}
+                </span>
+                <span className="font-body text-body-sm text-on-surface-variant">
+                  {t('pwa.installRowSubtitle')}
+                </span>
+              </div>
+              {isInstalled ? (
+                <span className="shrink-0 rounded-full bg-vitalidade-container px-2.5 py-0.5 font-label text-label-sm text-on-vitalidade-container">
+                  {t('pwa.installedBadge')}
+                </span>
+              ) : (
+                <span className="material-symbols-outlined text-headline-md text-intelecto">
+                  install_mobile
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={simulateDayRollover}

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AppShell } from '../components/layout/AppShell';
 import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
+import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
 import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
 import { ATTRIBUTE_STYLES } from '../utils/gamification';
@@ -461,8 +462,11 @@ export const HomeScreen: React.FC = () => {
         </h1>
       </header>
 
+      {/* Optional Dismissible Android/iOS PWA Install Banner */}
+      <InstallPwaBanner />
+
       {/* Main Content */}
-      <main className="flex-1 px-page-margin pb-32 lg:pb-12 flex flex-col gap-section">
+      <main className="flex-1 px-page-margin pb-32 lg:pb-12 flex flex-col gap-section pt-gutter-sm">
         {/* Daily Progress Card */}
         <section aria-label={t('home.dailyProgress')}>
           <article className="rounded-lg bg-surface-container border border-intelecto/30 progress-card-glow p-gutter-lg flex flex-col gap-gutter-md">
@@ -552,8 +556,10 @@ export const HomeScreen: React.FC = () => {
           </article>
         </section>
 
+        {/* Desktop 2-column / Mobile stacked layout for Habits & Epic Quests */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-section items-start">
         {/* Unified List: Today's Habits */}
-        <section aria-labelledby="habitos-heading" className="flex flex-col gap-gutter-md">
+        <section aria-labelledby="habitos-heading" className="lg:col-span-7 flex flex-col gap-gutter-md">
           <div className="flex items-center justify-between">
             <h2 id="habitos-heading" className="font-headline text-headline-md text-on-surface">
               {t('home.todayHabits')}
@@ -743,7 +749,7 @@ export const HomeScreen: React.FC = () => {
         </section>
 
         {/* Section: Epic Quests */}
-        <section aria-labelledby="missoes-heading" className="flex flex-col gap-gutter-md">
+        <section aria-labelledby="missoes-heading" className="lg:col-span-5 flex flex-col gap-gutter-md">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-gutter-sm">
               <span
@@ -778,6 +784,7 @@ export const HomeScreen: React.FC = () => {
             ))}
           </div>
         </section>
+        </div>
       </main>
     </AppShell>
   );
