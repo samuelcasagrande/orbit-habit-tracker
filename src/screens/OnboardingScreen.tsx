@@ -184,41 +184,42 @@ export const OnboardingScreen: React.FC = () => {
             </div>
           </section>
 
-          {/* Gender Selector (controls default generic silhouette) */}
+          {/* Gender Selector (Masculine, Feminine, Other — no explanatory text) */}
           <section
             aria-label={t('onboarding.genderLabel')}
             className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-outline-variant p-gutter-lg"
           >
-            <div className="flex flex-col gap-0.5">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {t('onboarding.genderLabel')}
-              </span>
-              <span className="font-body text-body-sm text-on-surface-variant/80">
-                {t('onboarding.genderHelper')}
-              </span>
-            </div>
+            <span className="font-label text-label-sm text-on-surface-variant">
+              {t('onboarding.genderLabel')}
+            </span>
 
-            <div role="radiogroup" aria-label={t('onboarding.genderLabel')} className="grid grid-cols-2 gap-gutter-sm">
-              {(['male', 'female'] as const).map((gender) => {
-                const selected = avatar.gender === gender;
+            <div role="radiogroup" aria-label={t('onboarding.genderLabel')} className="grid grid-cols-3 gap-gutter-sm">
+              {(
+                [
+                  { id: 'male', icon: 'male', label: t('onboarding.male') },
+                  { id: 'female', icon: 'female', label: t('onboarding.female') },
+                  { id: 'other', icon: 'person', label: t('onboarding.other') },
+                ] as const
+              ).map((option) => {
+                const selected = avatar.gender === option.id;
                 return (
                   <button
-                    key={gender}
+                    key={option.id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setAvatar((prev) => ({ ...prev, gender }))}
-                    className={`flex items-center justify-center gap-gutter-sm rounded-md py-3 px-gutter-md transition-colors duration-state-change ${
+                    onClick={() => setAvatar((prev) => ({ ...prev, gender: option.id }))}
+                    className={`flex items-center justify-center gap-gutter-xs rounded-md py-3 px-2 transition-colors duration-state-change ${
                       selected
                         ? 'bg-intelecto-container border border-intelecto/40 text-on-intelecto-container'
                         : 'bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-intelecto/40 hover:text-on-surface'
                     }`}
                   >
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                      {gender}
+                      {option.icon}
                     </span>
-                    <span className="font-label text-label-lg">
-                      {gender === 'male' ? t('onboarding.male') : t('onboarding.female')}
+                    <span className="font-label text-label-sm sm:text-label-lg truncate">
+                      {option.label}
                     </span>
                   </button>
                 );

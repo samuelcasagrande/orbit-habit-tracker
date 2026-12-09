@@ -58,10 +58,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               />
             </div>
             {!sidebarCollapsed && (
-              <div className="flex flex-col min-w-0">
-                <span className="font-headline text-title-md text-on-surface truncate">Orbit</span>
-                <span className="font-label text-label-sm text-intelecto">PWA v1.0</span>
-              </div>
+              <span className="font-headline text-headline-md text-on-surface truncate">Orbit</span>
             )}
           </button>
 
@@ -145,7 +142,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </NavLink>
 
             <NavLink
-              to="/onboarding"
+              to="/onboarding?mode=edit"
               className={({ isActive }) =>
                 `flex items-center gap-gutter-md rounded-full px-3.5 py-2 font-label text-body-md transition-colors duration-state-change ${
                   sidebarCollapsed ? 'justify-center px-0' : ''
@@ -157,27 +154,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               }
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                face
+                manage_accounts
               </span>
               {!sidebarCollapsed && <span>{t('nav.avatarSetup')}</span>}
-            </NavLink>
-
-            <NavLink
-              to="/login"
-              className={({ isActive }) =>
-                `flex items-center gap-gutter-md rounded-full px-3.5 py-2 font-label text-body-md transition-colors duration-state-change ${
-                  sidebarCollapsed ? 'justify-center px-0' : ''
-                } ${
-                  isActive
-                    ? 'bg-surface-container-high text-intelecto'
-                    : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
-                }`
-              }
-            >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                login
-              </span>
-              {!sidebarCollapsed && <span>{t('nav.loginPreview')}</span>}
             </NavLink>
           </div>
         </nav>

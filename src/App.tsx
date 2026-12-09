@@ -77,6 +77,14 @@ const AppRoutes: React.FC = () => {
         }
       />
       <Route
+        path="/editar-habito/:habitId"
+        element={
+          <ProtectedRoute>
+            <NewHabitScreen />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/loja"
         element={
           <ProtectedRoute>

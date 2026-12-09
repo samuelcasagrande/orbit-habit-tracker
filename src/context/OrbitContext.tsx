@@ -20,6 +20,7 @@ import {
 } from '../engine/gamificationEngine';
 import { useAuth } from './AuthContext';
 import {
+  archiveHabitInCloud,
   fetchUserOrbitState,
   insertHabitInCloud,
   insertLedgerEntriesInCloud,
@@ -29,6 +30,7 @@ import {
   pinRewardInCloud,
   syncProfileToCloud,
   updateEpicStepInCloud,
+  updateHabitInCloud,
   upsertHabitLogInCloud,
 } from '../services/orbitRepository';
 import type {
@@ -145,6 +147,8 @@ interface OrbitContextValue {
   toggleEpicStep: (habitId: string, stepId: string) => void;
   logEpicHours: (habitId: string, hoursDelta: number) => void;
   addHabit: (habit: Omit<Habit, 'id'>) => void;
+  updateHabit: (habitId: string, updates: Omit<Habit, 'id'>) => void;
+  deleteHabit: (habitId: string) => void;
   addReward: (reward: Omit<Reward, 'id'>) => void;
   pinReward: (rewardId: string) => void;
   purchaseReward: (rewardId: string) => { ok: boolean; reason?: string };
@@ -709,6 +713,73 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [cloudUserId]
   );
 
+  const updateHabit = useCallback(
+    (habitId: string, updates: Omit<Habit, 'id'>) => {
+      setState((prev) => {
+        const existing = prev.habits.find((h) => h.id === habitId);
+        if (!existing) return prev;
+
+        const nextSteps = updates.steps?.map((s, idx) => {
+          const prevStep = existing.steps?.[idx];
+          return {
+            ...s,
+            id: prevStep?.id ?? makeUuid(),
+            isCompleted: prevStep ? prevStep.isCompleted : s.isCompleted,
+            xpAwarded: prevStep ? prevStep.xpAwarded : s.xpAwarded,
+          };
+        });
+
+        const nextCurrentValue =
+          updates.type === 'epic'
+            ? updates.completionMode === 'hours'
+              ? Math.min(existing.currentValue, updates.targetValue)
+              : (nextSteps ?? []).filter((s) => s.isCompleted).length
+            : Math.min(existing.currentValue, updates.targetValue);
+
+        const nextIsCompleted =
+          updates.type === 'epic'
+            ? updates.completionMode === 'hours'
+              ? nextCurrentValue >= updates.targetValue
+              : Boolean(nextSteps && nextSteps.length > 0 && nextCurrentValue === nextSteps.length)
+            : updates.completionMode === 'check'
+              ? existing.isCompletedToday
+              : nextCurrentValue >= updates.targetValue;
+
+        const mergedHabit: Habit = {
+          ...existing,
+          ...updates,
+          id: habitId,
+          currentValue: nextCurrentValue,
+          isCompletedToday: nextIsCompleted,
+          steps: updates.type === 'epic' && updates.completionMode !== 'hours' ? nextSteps : undefined,
+        };
+
+        if (cloudUserId) {
+          void updateHabitInCloud(cloudUserId, mergedHabit);
+        }
+
+        return {
+          ...prev,
+          habits: prev.habits.map((h) => (h.id === habitId ? mergedHabit : h)),
+        };
+      });
+    },
+    [cloudUserId]
+  );
+
+  const deleteHabit = useCallback(
+    (habitId: string) => {
+      setState((prev) => ({
+        ...prev,
+        habits: prev.habits.filter((h) => h.id !== habitId),
+      }));
+      if (cloudUserId) {
+        void archiveHabitInCloud(cloudUserId, habitId);
+      }
+    },
+    [cloudUserId]
+  );
+
   const addReward = useCallback(
     (reward: Omit<Reward, 'id'>) => {
       const newReward: Reward = {
@@ -1010,6 +1081,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       toggleEpicStep,
       logEpicHours,
       addHabit,
+      updateHabit,
+      deleteHabit,
       addReward,
       pinReward,
       purchaseReward,
@@ -1040,6 +1113,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       toggleEpicStep,
       logEpicHours,
       addHabit,
+      updateHabit,
+      deleteHabit,
       addReward,
       pinReward,
       purchaseReward,

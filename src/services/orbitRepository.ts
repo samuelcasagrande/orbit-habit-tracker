@@ -426,6 +426,75 @@ export async function insertHabitInCloud(userId: string, habit: Habit): Promise<
   }
 }
 
+export async function updateHabitInCloud(userId: string, habit: Habit): Promise<void> {
+  if (!supabase) return;
+
+  const basePayload = {
+    title: habit.title,
+    type: habit.type,
+    attribute: habit.attribute,
+    completion_mode: habit.completionMode,
+    target_value: habit.targetValue,
+    unit: habit.unit ?? null,
+    recurrence_days: habit.recurrenceDays,
+    reminder_time: habit.reminderTime ?? null,
+    difficulty: habit.difficulty,
+    reward_coins: habit.rewardCoins,
+    penalty_coins: habit.penaltyCoins,
+    completion_bonus_coins: habit.completionBonusCoins ?? 0,
+  };
+
+  let { error } = await supabase
+    .from('habits')
+    .update({
+      ...basePayload,
+      icon_slug: habit.iconSlug ?? DEFAULT_HABIT_ICON_SLUG,
+    })
+    .eq('id', habit.id)
+    .eq('user_id', userId);
+
+  if (error && /icon_slug/i.test(error.message)) {
+    const retry = await supabase
+      .from('habits')
+      .update(basePayload)
+      .eq('id', habit.id)
+      .eq('user_id', userId);
+    error = retry.error;
+  }
+
+  if (!error && habit.type === 'epic' && habit.steps) {
+    await supabase
+      .from('habit_steps')
+      .delete()
+      .eq('habit_id', habit.id)
+      .eq('user_id', userId);
+
+    if (habit.steps.length > 0) {
+      await supabase.from('habit_steps').insert(
+        habit.steps.map((step, index) => ({
+          id: step.id,
+          habit_id: habit.id,
+          user_id: userId,
+          title: step.title,
+          step_order: index,
+          reward_coins: step.rewardCoins,
+          is_completed: step.isCompleted,
+          completed_at: step.isCompleted ? new Date().toISOString() : null,
+        }))
+      );
+    }
+  }
+}
+
+export async function archiveHabitInCloud(userId: string, habitId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase
+    .from('habits')
+    .update({ is_archived: true })
+    .eq('id', habitId)
+    .eq('user_id', userId);
+}
+
 export async function upsertHabitLogInCloud(
   userId: string,
   habitId: string,

@@ -22,8 +22,10 @@ export type RewardIconKey =
   | 'book'
   | 'suitcase';
 
+export type UserGender = 'male' | 'female' | 'other';
+
 export interface AvatarConfig {
-  gender: 'male' | 'female';
+  gender: UserGender;
   photoUrl?: string | null;
 }
 

@@ -12,11 +12,31 @@ import { useOrbit } from '../context/OrbitContext';
 import { ATTRIBUTE_STYLES } from '../utils/gamification';
 import type { Habit } from '../types/orbit';
 
+function formatLiveDateSubtitle(lang: string): string {
+  const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
+  const raw = new Date().toLocaleDateString(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const cleaned = raw.replace(/\./g, '');
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+function getDailyGreetingIndex(total: number): number {
+  if (total <= 1) return 0;
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+  return dayOfYear % total;
+}
+
 const TimerHabitCard: React.FC<{
   habit: Habit;
   onProgressTick: (id: string, elapsedSeconds: number) => void;
   onComplete: (id: string) => void;
-}> = ({ habit, onProgressTick, onComplete }) => {
+  onEdit: (id: string) => void;
+}> = ({ habit, onProgressTick, onComplete, onEdit }) => {
   const { t } = useTranslation();
   const totalSeconds = Math.max(60, habit.targetValue * 60);
   const [running, setRunning] = useState(false);
@@ -135,6 +155,15 @@ const TimerHabitCard: React.FC<{
       </div>
 
       <div className="flex items-center gap-gutter-xs shrink-0">
+        <button
+          type="button"
+          onClick={() => onEdit(habit.id)}
+          aria-label={`Editar ${habit.title}`}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+        >
+          <span className="material-symbols-outlined text-body-md">edit</span>
+        </button>
+
         {!habit.isCompletedToday && elapsedSeconds > 0 && !running && (
           <button
             type="button"
@@ -186,8 +215,9 @@ const EpicQuestCard: React.FC<{
   quest: Habit;
   onToggleStep: (habitId: string, stepId: string) => void;
   onLogHours: (habitId: string, hoursDelta: number) => void;
+  onEdit: (id: string) => void;
   formatNumber: (n: number) => string;
-}> = ({ quest, onToggleStep, onLogHours, formatNumber }) => {
+}> = ({ quest, onToggleStep, onLogHours, onEdit, formatNumber }) => {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
 
@@ -226,9 +256,19 @@ const EpicQuestCard: React.FC<{
             </span>
           )}
         </div>
-        <span className="font-label text-label-sm text-criacao tabular-nums shrink-0">
-          {ratioText}
-        </span>
+        <div className="flex items-center gap-gutter-xs shrink-0">
+          <span className="font-label text-label-sm text-criacao tabular-nums">
+            {ratioText}
+          </span>
+          <button
+            type="button"
+            onClick={() => onEdit(quest.id)}
+            aria-label={`Editar ${quest.title}`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+          >
+            <span className="material-symbols-outlined text-body-md">edit</span>
+          </button>
+        </div>
       </header>
 
       {/* Purple Progress Bar */}
@@ -424,28 +464,40 @@ export const HomeScreen: React.FC = () => {
   const pinnedGoal = rewards.find((r) => r.isPinned) ?? rewards[0];
   const coinsRemainingForGoal = pinnedGoal ? Math.max(0, pinnedGoal.costCoins - profile.coins) : 0;
 
+  const firstName = profile.displayName.trim().split(/\s+/)[0] || profile.displayName;
+  const dateSubtitle = formatLiveDateSubtitle(profile.language);
+
+  const greetingTemplates = t('home.greetings', { returnObjects: true });
+  const greetingText =
+    Array.isArray(greetingTemplates) && greetingTemplates.length > 0
+      ? String(greetingTemplates[getDailyGreetingIndex(greetingTemplates.length)]).replace(
+          '{{name}}',
+          firstName
+        )
+      : t('home.greeting', { name: firstName });
+
   return (
     <AppShell showBottomNav showFab>
       {/* Top Header */}
       <header className="px-page-margin pt-gutter-xl pb-gutter-lg flex flex-col gap-gutter-lg">
         <div className="flex items-center justify-between gap-gutter-md">
-          {/* 3D Clay Avatar + Level Badge */}
+          {/* Profile Avatar + First Name + Live Date */}
           <button
             type="button"
             onClick={() => navigate('/perfil')}
-            aria-label={`Avatar do ${profile.displayName}, Nível ${profile.level}`}
+            aria-label={`Avatar de ${firstName}, Nível ${profile.level}`}
             className="flex items-center gap-gutter-md text-left group"
           >
             <div className="relative h-12 w-12 shrink-0 rounded-full bg-surface-container-high border border-intelecto/40 p-0.5 group-hover:border-intelecto transition-colors">
-              <UserAvatar config={profile.avatar} size="full" alt={profile.displayName} />
+              <UserAvatar config={profile.avatar} size="full" alt={firstName} />
               <span className="absolute -bottom-1 -right-1.5 z-50 rounded-full bg-primary px-1.5 py-0.5 font-label text-label-sm text-on-primary tabular-nums border border-surface">
                 {t('home.levelShort', { level: profile.level })}
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="font-label text-label-sm text-intelecto">Orbit</span>
+              <span className="font-label text-label-lg text-on-surface">{firstName}</span>
               <span className="font-body text-body-sm text-on-surface-variant">
-                {t('home.dateSubtitle')}
+                {dateSubtitle}
               </span>
             </div>
           </button>
@@ -457,9 +509,9 @@ export const HomeScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Friendly Greeting */}
+        {/* Daily Rotating Friendly Greeting */}
         <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-on-surface text-balance">
-          {t('home.greeting', { name: profile.displayName })}
+          {greetingText}
         </h1>
       </header>
 
@@ -644,6 +696,14 @@ export const HomeScreen: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-gutter-xs shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/editar-habito/${habit.id}`)}
+                        aria-label={`Editar ${habit.title}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-body-md">edit</span>
+                      </button>
                       {habit.currentValue > 0 && (
                         <button
                           type="button"
@@ -683,6 +743,7 @@ export const HomeScreen: React.FC = () => {
                     habit={habit}
                     onProgressTick={updateTimerProgress}
                     onComplete={completeTimerHabit}
+                    onEdit={(id) => navigate(`/editar-habito/${id}`)}
                   />
                 );
               }
@@ -748,9 +809,19 @@ export const HomeScreen: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
-                    <HabitIconBadge slug={habit.iconSlug} size={36} />
-                  )}
+                  <div className="flex items-center gap-gutter-xs shrink-0">
+                    {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
+                      <HabitIconBadge slug={habit.iconSlug} size={36} />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/editar-habito/${habit.id}`)}
+                      aria-label={`Editar ${habit.title}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-body-md">edit</span>
+                    </button>
+                  </div>
                 </article>
               );
             })}
@@ -788,6 +859,7 @@ export const HomeScreen: React.FC = () => {
                 quest={quest}
                 onToggleStep={toggleEpicStep}
                 onLogHours={logEpicHours}
+                onEdit={(id) => navigate(`/editar-habito/${id}`)}
                 formatNumber={formatNumber}
               />
             ))}

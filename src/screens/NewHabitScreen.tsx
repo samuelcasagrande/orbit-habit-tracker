@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS } from '../assets/clay';
 import { HabitIconBadge } from '../components/habits/HabitIconBadge';
@@ -18,6 +18,7 @@ import type {
   AttributeKey,
   Difficulty,
   EpicTemplate,
+  Habit,
   HabitType,
   RecurringMode,
 } from '../types/orbit';
@@ -39,16 +40,25 @@ const QUICK_MINUTES = [15, 30, 60];
 export const NewHabitScreen: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { addHabit, showToast } = useOrbit();
+  const { habitId } = useParams<{ habitId?: string }>();
+  const { habits, addHabit, updateHabit, deleteHabit, showToast } = useOrbit();
 
-  const [habitType, setHabitType] = useState<HabitType>('recurring');
-  const [title, setTitle] = useState('');
-  const [attribute, setAttribute] = useState<AttributeKey>('vitality');
-  const [manualAttribute, setManualAttribute] = useState(false);
+  const editingHabit = useMemo(
+    () => (habitId ? habits.find((h) => h.id === habitId) ?? null : null),
+    [habitId, habits]
+  );
+  const isEditMode = Boolean(editingHabit);
+
+  const [habitType, setHabitType] = useState<HabitType>(editingHabit?.type ?? 'recurring');
+  const [title, setTitle] = useState(editingHabit?.title ?? '');
+  const [attribute, setAttribute] = useState<AttributeKey>(editingHabit?.attribute ?? 'vitality');
+  const [manualAttribute, setManualAttribute] = useState(Boolean(editingHabit));
 
   // Supabase-backed Habit Icons (strictly defaults to 'orbit_default' unless user picks one)
   const [habitIcons, setHabitIcons] = useState<HabitIcon[]>(FALLBACK_HABIT_ICONS);
-  const [selectedIconSlug, setSelectedIconSlug] = useState<string>(DEFAULT_HABIT_ICON_SLUG);
+  const [selectedIconSlug, setSelectedIconSlug] = useState<string>(
+    editingHabit?.iconSlug || DEFAULT_HABIT_ICON_SLUG
+  );
   const [iconModalOpen, setIconModalOpen] = useState(false);
 
   useEffect(() => {
@@ -56,17 +66,18 @@ export const NewHabitScreen: React.FC = () => {
     void fetchHabitIcons().then((list) => {
       if (!active) return;
       setHabitIcons(list);
-      const def = findDefaultHabitIcon(list);
-      setSelectedIconSlug((prev) => (prev === DEFAULT_HABIT_ICON_SLUG ? def.slug : prev));
+      if (!editingHabit) {
+        const def = findDefaultHabitIcon(list);
+        setSelectedIconSlug((prev) => (prev === DEFAULT_HABIT_ICON_SLUG ? def.slug : prev));
+      }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [editingHabit]);
 
   const suggestedIcons = useMemo(() => {
     const baseSuggestions = getSuggestedHabitIcons(title, habitIcons, 5);
-    // If user explicitly picked an icon from "Ver todos" that isn't in the top 5, keep it visible in the strip
     if (!baseSuggestions.some((i) => i.slug === selectedIconSlug)) {
       const picked = habitIcons.find((i) => i.slug === selectedIconSlug);
       if (picked) {
@@ -77,29 +88,51 @@ export const NewHabitScreen: React.FC = () => {
   }, [title, habitIcons, selectedIconSlug]);
 
   // Recurring mode state
-  const [recurringMode, setRecurringMode] = useState<RecurringMode>('counter');
-  const [counterTarget, setCounterTarget] = useState(8);
-  const [counterUnit, setCounterUnit] = useState('copos');
-  const [timerMinutes, setTimerMinutes] = useState(30);
-  const [selectedDays, setSelectedDays] = useState<number[]>([0, 1, 2, 3, 4]);
-  const [reminderTime, setReminderTime] = useState('09:00');
+  const [recurringMode, setRecurringMode] = useState<RecurringMode>(
+    editingHabit && editingHabit.type === 'recurring'
+      ? (editingHabit.completionMode as RecurringMode)
+      : 'counter'
+  );
+  const [counterTarget, setCounterTarget] = useState(
+    editingHabit && editingHabit.completionMode === 'counter' ? editingHabit.targetValue : 8
+  );
+  const [counterUnit, setCounterUnit] = useState(
+    editingHabit && editingHabit.completionMode === 'counter' ? editingHabit.unit ?? 'copos' : 'copos'
+  );
+  const [timerMinutes, setTimerMinutes] = useState(
+    editingHabit && editingHabit.completionMode === 'timer' ? editingHabit.targetValue : 30
+  );
+  const [selectedDays, setSelectedDays] = useState<number[]>(
+    editingHabit && editingHabit.recurrenceDays.length > 0
+      ? editingHabit.recurrenceDays
+      : [0, 1, 2, 3, 4]
+  );
+  const [reminderTime, setReminderTime] = useState(editingHabit?.reminderTime || '09:00');
 
   // Epic quest template state
-  const [epicTemplate, setEpicTemplate] = useState<EpicTemplate>('modules');
-  const [moduleCount, setModuleCount] = useState(12);
-  const [milestones, setMilestones] = useState<string[]>([
-    'Definir escopo do projeto',
-    'Montar primeira versão',
-    'Revisão e publicação',
-  ]);
+  const [epicTemplate, setEpicTemplate] = useState<EpicTemplate>(
+    editingHabit && editingHabit.type === 'epic'
+      ? (editingHabit.completionMode as EpicTemplate)
+      : 'modules'
+  );
+  const [moduleCount, setModuleCount] = useState(
+    editingHabit && editingHabit.completionMode === 'modules' ? editingHabit.targetValue : 12
+  );
+  const [milestones, setMilestones] = useState<string[]>(
+    editingHabit && editingHabit.completionMode === 'milestones' && editingHabit.steps?.length
+      ? editingHabit.steps.map((s) => s.title)
+      : ['Definir escopo do projeto', 'Montar primeira versão', 'Revisão e publicação']
+  );
   const [newMilestoneText, setNewMilestoneText] = useState('');
-  const [targetHours, setTargetHours] = useState(20);
+  const [targetHours, setTargetHours] = useState(
+    editingHabit && editingHabit.completionMode === 'hours' ? editingHabit.targetValue : 20
+  );
 
   // Difficulty & Economy
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [rewardCoins, setRewardCoins] = useState(10);
-  const [penaltyCoins, setPenaltyCoins] = useState(5);
-  const [completionBonus, setCompletionBonus] = useState(500);
+  const [difficulty, setDifficulty] = useState<Difficulty>(editingHabit?.difficulty ?? 'medium');
+  const [rewardCoins, setRewardCoins] = useState(editingHabit?.rewardCoins ?? 10);
+  const [penaltyCoins, setPenaltyCoins] = useState(editingHabit?.penaltyCoins ?? 5);
+  const [completionBonus, setCompletionBonus] = useState(editingHabit?.completionBonusCoins ?? 500);
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -145,11 +178,22 @@ export const NewHabitScreen: React.FC = () => {
     setNewMilestoneText('');
   };
 
+  const handleDelete = () => {
+    if (!editingHabit) return;
+    if (window.confirm(t('newHabit.confirmDelete', { title: editingHabit.title }))) {
+      deleteHabit(editingHabit.id);
+      showToast(t('newHabit.deletedToast', { title: editingHabit.title }));
+      navigate('/');
+    }
+  };
+
   const handleSave = () => {
     const cleanTitle = title.trim() || (habitType === 'epic' ? 'Nova Missão Épica' : 'Novo Hábito');
 
+    let payload: Omit<Habit, 'id'>;
+
     if (habitType === 'recurring') {
-      addHabit({
+      payload = {
         title: cleanTitle,
         iconSlug: selectedIconSlug,
         type: 'recurring',
@@ -170,7 +214,7 @@ export const NewHabitScreen: React.FC = () => {
         rewardCoins,
         penaltyCoins,
         isCompletedToday: false,
-      });
+      };
     } else {
       const steps =
         epicTemplate === 'modules'
@@ -187,14 +231,9 @@ export const NewHabitScreen: React.FC = () => {
                 isCompleted: false,
                 rewardCoins,
               }))
-            : Array.from({ length: Math.max(1, targetHours) }, (_, i) => ({
-                id: `hr-${i + 1}`,
-                title: `Sessão ${i + 1}h de foco`,
-                isCompleted: false,
-                rewardCoins,
-              }));
+            : undefined;
 
-      addHabit({
+      payload = {
         title: cleanTitle,
         iconSlug: selectedIconSlug,
         type: 'epic',
@@ -204,7 +243,7 @@ export const NewHabitScreen: React.FC = () => {
           epicTemplate === 'modules'
             ? moduleCount
             : epicTemplate === 'milestones'
-              ? steps.length
+              ? (steps?.length ?? 1)
               : targetHours,
         currentValue: 0,
         recurrenceDays: [],
@@ -214,10 +253,16 @@ export const NewHabitScreen: React.FC = () => {
         completionBonusCoins: completionBonus,
         isCompletedToday: false,
         steps,
-      });
+      };
     }
 
-    showToast(`"${cleanTitle}" salvo!`);
+    if (editingHabit) {
+      updateHabit(editingHabit.id, payload);
+      showToast(t('newHabit.updatedToast', { title: cleanTitle }));
+    } else {
+      addHabit(payload);
+      showToast(`"${cleanTitle}" salvo!`);
+    }
     navigate('/');
   };
 
@@ -236,9 +281,26 @@ export const NewHabitScreen: React.FC = () => {
               <span className="material-symbols-outlined text-headline-md">arrow_back</span>
             </button>
             <h1 className="font-headline text-headline-md text-on-surface">
-              {habitType === 'epic' ? t('newHabit.titleEpic') : t('newHabit.title')}
+              {isEditMode
+                ? habitType === 'epic'
+                  ? t('newHabit.editTitleEpic')
+                  : t('newHabit.editTitle')
+                : habitType === 'epic'
+                  ? t('newHabit.titleEpic')
+                  : t('newHabit.title')}
             </h1>
-            <div className="w-10" aria-hidden="true" />
+            {isEditMode ? (
+              <button
+                type="button"
+                onClick={handleDelete}
+                aria-label={t('newHabit.deleteHabit')}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-container border border-error/35 text-error hover:bg-error-container/30 transition-colors"
+              >
+                <span className="material-symbols-outlined text-title-md">delete</span>
+              </button>
+            ) : (
+              <div className="w-10" aria-hidden="true" />
+            )}
           </div>
 
           {/* Segmented Control: Hábito Recorrente vs Missão Épica */}
@@ -856,7 +918,11 @@ export const NewHabitScreen: React.FC = () => {
             className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-intelecto"
           >
             <span className="font-label text-label-lg">
-              {habitType === 'epic' ? t('newHabit.saveEpic') : t('newHabit.saveHabit')}
+              {isEditMode
+                ? t('newHabit.updateHabit')
+                : habitType === 'epic'
+                  ? t('newHabit.saveEpic')
+                  : t('newHabit.saveHabit')}
             </span>
           </button>
         </footer>

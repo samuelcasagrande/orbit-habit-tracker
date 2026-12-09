@@ -37,7 +37,6 @@ export const SettingsScreen: React.FC = () => {
     setLanguage,
     toggleNotificationPref,
     toggleProviderConnection,
-    simulateDayRollover,
     resetDemoData,
     exportMockDataJson,
     showToast,
@@ -46,6 +45,7 @@ export const SettingsScreen: React.FC = () => {
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
 
@@ -136,6 +136,10 @@ export const SettingsScreen: React.FC = () => {
       setPasswordError(t('login.passwordMinLength'));
       return;
     }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(t('settings.passwordsMismatch'));
+      return;
+    }
     setSavingPassword(true);
     const { error } = await updatePassword(newPassword);
     setSavingPassword(false);
@@ -144,6 +148,7 @@ export const SettingsScreen: React.FC = () => {
     } else {
       setPasswordModalOpen(false);
       setNewPassword('');
+      setConfirmPassword('');
       showToast(t('settings.passwordUpdatedToast'));
     }
   };
@@ -198,7 +203,7 @@ export const SettingsScreen: React.FC = () => {
           <div
             role="radiogroup"
             aria-label={t('settings.appLanguage')}
-            className="rounded-lg bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
+            className="rounded-lg bg-surface-container border border-outline-variant p-gutter-md grid grid-cols-1 lg:grid-cols-3 gap-gutter-sm"
           >
             {LANGUAGE_CARDS.map((lang) => {
               const active = profile.language === lang.code;
@@ -310,6 +315,7 @@ export const SettingsScreen: React.FC = () => {
                 }
                 setPasswordError(null);
                 setNewPassword('');
+                setConfirmPassword('');
                 setPasswordModalOpen(true);
               }}
               className="w-full p-gutter-lg flex items-center justify-between gap-gutter-md text-left hover:bg-surface-container-high transition-colors duration-state-change"
@@ -436,24 +442,6 @@ export const SettingsScreen: React.FC = () => {
 
             <button
               type="button"
-              onClick={simulateDayRollover}
-              className="w-full p-gutter-lg flex items-center justify-between gap-gutter-md text-left hover:bg-surface-container-high transition-colors duration-state-change"
-            >
-              <div className="flex flex-col">
-                <span className="font-body text-body-md text-intelecto font-semibold">
-                  {t('settings.simulateRollover')}
-                </span>
-                <span className="font-body text-body-sm text-on-surface-variant">
-                  {t('settings.simulateRolloverDesc')}
-                </span>
-              </div>
-              <span className="material-symbols-outlined text-headline-md text-intelecto">
-                nights_stay
-              </span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => {
                 exportMockDataJson();
                 showToast(t('settings.exportedToast'));
@@ -532,9 +520,25 @@ export const SettingsScreen: React.FC = () => {
               <input
                 id="new-pwd-input"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder={t('settings.newPasswordPlaceholder')}
+                className="w-full rounded-md bg-surface-container-high border border-outline-variant px-gutter-lg py-3 font-body text-body-md text-on-surface focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="confirm-pwd-input" className="font-label text-label-sm text-on-surface-variant">
+                {t('settings.confirmPasswordLabel')}
+              </label>
+              <input
+                id="confirm-pwd-input"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder={t('settings.confirmPasswordPlaceholder')}
                 className="w-full rounded-md bg-surface-container-high border border-outline-variant px-gutter-lg py-3 font-body text-body-md text-on-surface focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
               />
             </div>
