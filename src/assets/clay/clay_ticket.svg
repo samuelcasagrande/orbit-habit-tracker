@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ticketGrad" x1="10" y1="18" x2="54" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="ticketStripe" x1="16" y1="22" x2="48" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#4C1D95" />
+    </linearGradient>
+  </defs>
+  <!-- Ticket Base with Side Notches -->
+  <path
+    d="M12 21C12 18.8 13.8 17 16 17H48C50.2 17 52 18.8 52 21V27C49.8 27 48 28.8 48 31C48 33.2 49.8 35 52 35V41C52 43.2 50.2 45 48 45H16C13.8 45 12 43.2 12 41V35C14.2 35 16 33.2 16 31C16 28.8 14.2 27 12 27V21Z"
+    fill="url(#ticketGrad)"
+  />
+  <!-- Inner Purple Cinema Strip -->
+  <rect x="19" y="23" width="26" height="16" rx="4" fill="url(#ticketStripe)" />
+  <!-- Star Emblem -->
+  <path
+    d="M32 25.5L33.8 29.4L38 29.9L34.9 32.8L35.7 37L32 34.9L28.3 37L29.1 32.8L26 29.9L30.2 29.4L32 25.5Z"
+    fill="#FEF3C7"
+  />
+  <!-- Soft Blue Rim Highlight -->
+  <path d="M16 18.5H36" stroke="#93C5FD" stroke-width="1.8" stroke-linecap="round" opacity="0.45" />
+</svg>

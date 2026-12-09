@@ -1,0 +1,373 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
+import { AppShell } from '../components/layout/AppShell';
+import { CoinChip } from '../components/ui/EconomyChips';
+import { NewRewardSheet } from '../components/store/NewRewardSheet';
+import { CLAY_ASSETS, getRewardIconSrc } from '../assets/clay';
+import { useOrbit } from '../context/OrbitContext';
+import { getRewardCooldownStatus } from '../engine/gamificationEngine';
+import { RARITY_STYLES } from '../utils/gamification';
+
+export const StoreScreen: React.FC = () => {
+  const { t } = useTranslation();
+  const { profile, rewards, pinReward, purchaseReward, formatNumber, showToast } = useOrbit();
+
+  // Always progressive ascending coin value (cheapest first -> highest cost last)
+  const sortedRewards = useMemo(
+    () =>
+      [...rewards].sort(
+        (a, b) => a.costCoins - b.costCoins || a.title.localeCompare(b.title)
+      ),
+    [rewards]
+  );
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const safeIndex = Math.min(activeIndex, Math.max(0, sortedRewards.length - 1));
+  const pinnedGoal = sortedRewards.find((r) => r.isPinned) ?? sortedRewards[0];
+  const pinnedPct = pinnedGoal
+    ? Math.min(100, Math.round((profile.coins / pinnedGoal.costCoins) * 100))
+    : 0;
+  const pinnedMissing = pinnedGoal ? Math.max(0, pinnedGoal.costCoins - profile.coins) : 0;
+
+  const handlePrev = () => setActiveIndex((i) => Math.max(0, i - 1));
+  const handleNext = () => setActiveIndex((i) => Math.min(sortedRewards.length - 1, i + 1));
+
+  // Keyboard arrow navigation for desktop carousel review
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (sheetOpen) return;
+      if (e.key === 'ArrowLeft') setActiveIndex((i) => Math.max(0, i - 1));
+      if (e.key === 'ArrowRight') setActiveIndex((i) => Math.min(sortedRewards.length - 1, i + 1));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sheetOpen, sortedRewards.length]);
+
+  const handlePurchase = (rewardId: string, title: string) => {
+    const result = purchaseReward(rewardId);
+    if (result.ok) {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate?.(20);
+      }
+      showToast(t('store.redeemedToast', { title }));
+    } else if (result.reason === 'weekly_limit_reached') {
+      showToast(t('store.cooldownBtn'));
+    } else if (result.reason === 'one_time_claimed') {
+      showToast(t('store.oneTimeClaimed'));
+    }
+  };
+
+  return (
+    <AppShell showBottomNav>
+      {/* Header */}
+      <header className="px-page-margin pt-gutter-xl pb-gutter-md flex items-center justify-between gap-gutter-md">
+        <h1 className="font-headline text-headline-lg text-on-surface">{t('store.title')}</h1>
+        <CoinChip />
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 pb-28 lg:pb-12 flex flex-col gap-gutter-xl">
+        {/* Top Banner: Legendary Pinned Goal */}
+        {pinnedGoal && (
+          <section aria-label="Meta Fixada" className="px-page-margin">
+            <article className="rounded-lg bg-surface-container border border-lendario/45 legendary-glow p-gutter-md flex items-center gap-gutter-md">
+              <img
+                src={getRewardIconSrc(pinnedGoal.iconKey)}
+                alt={pinnedGoal.title}
+                className="h-12 w-12 shrink-0 rounded-md object-cover border border-lendario/30"
+              />
+              <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                <div className="flex items-center justify-between gap-gutter-xs">
+                  <span className="font-label text-label-sm text-lendario">
+                    {t('store.pinnedGoalBadge', { rarity: t(`rarity.${pinnedGoal.rarity}`) })}
+                  </span>
+                  <span className="font-label text-label-sm text-on-surface tabular-nums">
+                    {t('store.completedPercent', { percent: pinnedPct })}
+                  </span>
+                </div>
+                <div
+                  className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={pinnedPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="h-full rounded-full bg-lendario transition-[width] duration-surface-enter"
+                    style={{ width: `${pinnedPct}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-gutter-xs">
+                  <span className="font-body text-body-sm text-on-surface truncate">
+                    {pinnedGoal.title}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant tabular-nums shrink-0">
+                    {pinnedMissing > 0 ? (
+                      <>
+                        {t('store.missingCoins', { amount: formatNumber(pinnedMissing) })}
+                        <img
+                          src={CLAY_ASSETS.clayCoin}
+                          alt={t('currency')}
+                          className="h-5 w-5 shrink-0"
+                        />
+                      </>
+                    ) : (
+                      <span className="text-vitalidade">{t('store.readyToRedeem')}</span>
+                    )}
+                  </span>
+                </div>
+              </div>
+            </article>
+          </section>
+        )}
+
+        {/* Main Showcase: BK-Club-Style Horizontal Swipeable Card Carousel */}
+        <section aria-label="Recompensas disponíveis" className="flex flex-col gap-gutter-md overflow-hidden">
+          <div className="px-page-margin flex items-center justify-between">
+            <h2 className="font-headline text-headline-md text-on-surface">
+              {t('store.highlights')}
+            </h2>
+            <div className="flex items-center gap-gutter-xs">
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={safeIndex === 0}
+                aria-label="Recompensa anterior"
+                className="h-8 w-8 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface disabled:opacity-35 flex items-center justify-center transition-colors"
+              >
+                <span className="material-symbols-outlined text-title-md">chevron_left</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={safeIndex >= sortedRewards.length - 1}
+                aria-label="Próxima recompensa"
+                className="h-8 w-8 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface disabled:opacity-35 flex items-center justify-center transition-colors"
+              >
+                <span className="material-symbols-outlined text-title-md">chevron_right</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Swipeable Carousel Viewport */}
+          {sortedRewards.length === 0 ? (
+            <div className="px-page-margin">
+              <div className="rounded-xl bg-surface-container border border-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+                <span className="material-symbols-outlined text-display-lg text-on-surface-variant">
+                  storefront
+                </span>
+                <p className="font-body text-body-md text-on-surface-variant max-w-xs">
+                  {t('store.emptyStore')}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="relative w-full overflow-hidden py-2">
+            <motion.div
+              drag="x"
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.22}
+              onDragEnd={(_, info) => {
+                if ((info.offset.x < -38 || info.velocity.x < -250) && safeIndex < sortedRewards.length - 1) {
+                  handleNext();
+                } else if ((info.offset.x > 38 || info.velocity.x > 250) && safeIndex > 0) {
+                  handlePrev();
+                }
+              }}
+              animate={{ x: `calc(50% - ${safeIndex * 276 + 132}px)` }}
+              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+              className="flex items-stretch gap-3 cursor-grab active:cursor-grabbing select-none"
+            >
+              {sortedRewards.map((reward, idx) => {
+                const isFocused = idx === safeIndex;
+                const rarityStyle = RARITY_STYLES[reward.rarity];
+                const canAfford = profile.coins >= reward.costCoins;
+                const missing = Math.max(0, reward.costCoins - profile.coins);
+                const pct = Math.min(100, Math.round((profile.coins / reward.costCoins) * 100));
+                const cooldown = getRewardCooldownStatus(reward);
+
+                const isBlockedByCooldown = !cooldown.canPurchase;
+                const canRedeemNow = canAfford && cooldown.canPurchase;
+
+                return (
+                  <article
+                    key={reward.id}
+                    onClick={() => {
+                      if (!isFocused) setActiveIndex(idx);
+                    }}
+                    className={`w-[264px] shrink-0 rounded-xl bg-surface-container border p-gutter-lg flex flex-col items-center justify-between gap-gutter-md transition-all duration-surface-enter ${
+                      isFocused
+                        ? `${rarityStyle.border} opacity-100 scale-100`
+                        : 'border-outline-variant opacity-70 scale-95 cursor-pointer'
+                    }`}
+                  >
+                    {/* Top Row: Rarity + Pin Button */}
+                    <div className="w-full flex items-center justify-between">
+                      <div className="w-7" aria-hidden="true" />
+                      <span
+                        className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}
+                      >
+                        {t(`rarity.${reward.rarity}`)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          pinReward(reward.id);
+                          showToast(t('store.pinnedToast', { title: reward.title }));
+                        }}
+                        aria-label={reward.isPinned ? t('store.pinned') : t('store.pinGoal')}
+                        className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
+                          reward.isPinned
+                            ? 'bg-lendario-container text-lendario'
+                            : 'bg-surface-container-high text-on-surface-variant hover:text-lendario'
+                        }`}
+                      >
+                        <span
+                          className={`material-symbols-outlined text-body-md ${
+                            reward.isPinned ? 'material-symbols-filled' : ''
+                          }`}
+                        >
+                          flag
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* 3D Clay Reward Art */}
+                    <div
+                      className={`rounded-xl bg-surface-container-high border border-outline-variant p-1.5 overflow-hidden transition-all ${
+                        isFocused ? 'h-36 w-36' : 'h-32 w-32'
+                      }`}
+                    >
+                      <img
+                        src={getRewardIconSrc(reward.iconKey)}
+                        alt={reward.title}
+                        draggable={false}
+                        className="h-full w-full rounded-lg object-cover"
+                      />
+                    </div>
+
+                    {/* Details + Price + Limit / Cooldown / Progress */}
+                    <div className="w-full text-center flex flex-col items-center gap-gutter-xs">
+                      <h3
+                        className={`text-on-surface ${
+                          isFocused ? 'font-headline text-headline-md' : 'font-title text-title-md'
+                        }`}
+                      >
+                        {reward.title}
+                      </h3>
+
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-moeda-container border border-moeda/30 px-3.5 py-1 font-label text-label-lg text-on-moeda-container tabular-nums">
+                        {formatNumber(reward.costCoins)}
+                        <img
+                          src={CLAY_ASSETS.clayCoin}
+                          alt={t('currency')}
+                          className="h-5 w-5 shrink-0"
+                        />
+                      </span>
+
+                      {isBlockedByCooldown ? (
+                        <p className="font-label text-label-sm text-lendario mt-1 tabular-nums">
+                          {cooldown.reason === 'one_time_claimed'
+                            ? t('store.oneTimeClaimed')
+                            : t('store.weeklyLimitReached', {
+                                used: cooldown.usedThisWeek,
+                                limit: reward.weeklyLimit,
+                              })}
+                        </p>
+                      ) : canAfford ? (
+                        <p className="font-body text-body-sm text-on-surface-variant mt-1 tabular-nums">
+                          {reward.weeklyLimit
+                            ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
+                            : reward.isRecurring
+                              ? t('store.unlimited')
+                              : t('store.oneTimeOnly')}
+                        </p>
+                      ) : (
+                        <div className="w-full flex flex-col gap-1 mt-1">
+                          <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${rarityStyle.bar}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                            {pct}%
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Redeem Button */}
+                    {canRedeemNow ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePurchase(reward.id, reward.title);
+                        }}
+                        className={`w-full inline-flex items-center justify-center rounded-full px-5 py-3 font-label text-label-lg transition-colors duration-state-change active:scale-[0.98] ${
+                          isFocused
+                            ? 'bg-primary text-on-primary hover:bg-intelecto'
+                            : 'bg-surface-container-high text-on-surface-variant hover:text-on-surface'
+                        }`}
+                      >
+                        {isFocused ? t('store.redeemNow') : t('store.redeem')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="w-full rounded-full bg-surface-container-high py-3 font-label text-label-lg text-on-surface-variant opacity-60 cursor-not-allowed tabular-nums"
+                      >
+                        {isBlockedByCooldown
+                          ? cooldown.reason === 'one_time_claimed'
+                            ? t('store.oneTimeClaimedBtn')
+                            : t('store.cooldownBtn')
+                          : t('store.missingButton', { amount: formatNumber(missing) })}
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
+            </motion.div>
+          </div>
+          )}
+
+          {/* Pagination Dots */}
+          <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+            {sortedRewards.map((r, idx) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                className={`h-1.5 rounded-full transition-all duration-state-change ${
+                  idx === safeIndex ? 'w-6 bg-intelecto' : 'w-1.5 bg-outline'
+                }`}
+              />
+            ))}
+          </div>
+
+          {/* Secondary CTA: + Create Reward */}
+          <div className="px-page-margin pt-gutter-sm">
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container border border-outline-variant px-5 py-3 text-intelecto transition-colors duration-state-change hover:bg-surface-container-high"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                add
+              </span>
+              <span className="font-label text-label-lg">{t('store.createReward')}</span>
+            </button>
+          </div>
+        </section>
+      </main>
+
+      <NewRewardSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
+    </AppShell>
+  );
+};

@@ -1,0 +1,777 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { CLAY_ASSETS } from '../assets/clay';
+import { useOrbit } from '../context/OrbitContext';
+import { ATTRIBUTE_STYLES, classifyHabitAttribute } from '../utils/gamification';
+import type {
+  AttributeKey,
+  Difficulty,
+  EpicTemplate,
+  HabitType,
+  RecurringMode,
+} from '../types/orbit';
+
+const WEEKDAYS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+
+const DIFFICULTY_PRESETS: Record<
+  Difficulty,
+  { reward: number; penalty: number; epicStepReward: number; epicBonus: number }
+> = {
+  easy: { reward: 5, penalty: 2, epicStepReward: 20, epicBonus: 200 },
+  medium: { reward: 10, penalty: 5, epicStepReward: 40, epicBonus: 400 },
+  hard: { reward: 20, penalty: 10, epicStepReward: 60, epicBonus: 650 },
+  epic: { reward: 40, penalty: 15, epicStepReward: 80, epicBonus: 1000 },
+};
+
+const QUICK_MINUTES = [15, 30, 60];
+
+export const NewHabitScreen: React.FC = () => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { addHabit, showToast } = useOrbit();
+
+  const [habitType, setHabitType] = useState<HabitType>('recurring');
+  const [title, setTitle] = useState('Beber água');
+  const [attribute, setAttribute] = useState<AttributeKey>('vitality');
+  const [manualAttribute, setManualAttribute] = useState(false);
+
+  // Recurring mode state
+  const [recurringMode, setRecurringMode] = useState<RecurringMode>('counter');
+  const [counterTarget, setCounterTarget] = useState(8);
+  const [counterUnit, setCounterUnit] = useState('copos');
+  const [timerMinutes, setTimerMinutes] = useState(30);
+  const [selectedDays, setSelectedDays] = useState<number[]>([0, 1, 2, 3, 4]);
+  const [reminderTime, setReminderTime] = useState('09:00');
+
+  // Epic quest template state
+  const [epicTemplate, setEpicTemplate] = useState<EpicTemplate>('modules');
+  const [moduleCount, setModuleCount] = useState(12);
+  const [milestones, setMilestones] = useState<string[]>([
+    'Definir escopo do projeto',
+    'Montar primeira versão',
+    'Revisão e publicação',
+  ]);
+  const [newMilestoneText, setNewMilestoneText] = useState('');
+  const [targetHours, setTargetHours] = useState(20);
+
+  // Difficulty & Economy
+  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  const [rewardCoins, setRewardCoins] = useState(10);
+  const [penaltyCoins, setPenaltyCoins] = useState(5);
+  const [completionBonus, setCompletionBonus] = useState(500);
+
+  const handleTitleChange = (val: string) => {
+    setTitle(val);
+    if (!manualAttribute) {
+      const detected = classifyHabitAttribute(val);
+      if (detected) setAttribute(detected);
+    }
+  };
+
+  const handleSwitchType = (nextType: HabitType) => {
+    setHabitType(nextType);
+    if (nextType === 'epic') {
+      if (title === 'Beber água') setTitle('Curso de TypeScript');
+      setRewardCoins(DIFFICULTY_PRESETS[difficulty].epicStepReward);
+      setCompletionBonus(DIFFICULTY_PRESETS[difficulty].epicBonus);
+    } else {
+      if (title === 'Curso de TypeScript') setTitle('Beber água');
+      setRewardCoins(DIFFICULTY_PRESETS[difficulty].reward);
+      setPenaltyCoins(DIFFICULTY_PRESETS[difficulty].penalty);
+    }
+  };
+
+  const handleSelectDifficulty = (diff: Difficulty) => {
+    setDifficulty(diff);
+    const preset = DIFFICULTY_PRESETS[diff];
+    if (habitType === 'epic') {
+      setRewardCoins(preset.epicStepReward);
+      setCompletionBonus(preset.epicBonus);
+    } else {
+      setRewardCoins(preset.reward);
+      setPenaltyCoins(preset.penalty);
+    }
+  };
+
+  const toggleDay = (dayIndex: number) => {
+    setSelectedDays((prev) =>
+      prev.includes(dayIndex) ? prev.filter((d) => d !== dayIndex) : [...prev, dayIndex].sort()
+    );
+  };
+
+  const handleAddMilestone = () => {
+    const trimmed = newMilestoneText.trim();
+    if (!trimmed) return;
+    setMilestones((prev) => [...prev, trimmed]);
+    setNewMilestoneText('');
+  };
+
+  const handleSave = () => {
+    const cleanTitle = title.trim() || (habitType === 'epic' ? 'Nova Missão Épica' : 'Novo Hábito');
+
+    if (habitType === 'recurring') {
+      addHabit({
+        title: cleanTitle,
+        type: 'recurring',
+        attribute,
+        completionMode: recurringMode,
+        targetValue:
+          recurringMode === 'counter' ? counterTarget : recurringMode === 'timer' ? timerMinutes : 1,
+        currentValue: 0,
+        unit:
+          recurringMode === 'counter'
+            ? counterUnit.trim() || 'x'
+            : recurringMode === 'timer'
+              ? 'min'
+              : undefined,
+        recurrenceDays: selectedDays,
+        reminderTime,
+        difficulty,
+        rewardCoins,
+        penaltyCoins,
+        isCompletedToday: false,
+      });
+    } else {
+      const steps =
+        epicTemplate === 'modules'
+          ? Array.from({ length: moduleCount }, (_, i) => ({
+              id: `step-${i + 1}`,
+              title: `Módulo ${i + 1}`,
+              isCompleted: false,
+              rewardCoins,
+            }))
+          : epicTemplate === 'milestones'
+            ? (milestones.length ? milestones : ['Etapa 1']).map((m, i) => ({
+                id: `ms-${i + 1}`,
+                title: m,
+                isCompleted: false,
+                rewardCoins,
+              }))
+            : Array.from({ length: Math.max(1, targetHours) }, (_, i) => ({
+                id: `hr-${i + 1}`,
+                title: `Sessão ${i + 1}h de foco`,
+                isCompleted: false,
+                rewardCoins,
+              }));
+
+      addHabit({
+        title: cleanTitle,
+        type: 'epic',
+        attribute,
+        completionMode: epicTemplate,
+        targetValue:
+          epicTemplate === 'modules'
+            ? moduleCount
+            : epicTemplate === 'milestones'
+              ? steps.length
+              : targetHours,
+        currentValue: 0,
+        recurrenceDays: [],
+        difficulty,
+        rewardCoins,
+        penaltyCoins: 0,
+        completionBonusCoins: completionBonus,
+        isCompletedToday: false,
+        steps,
+      });
+    }
+
+    showToast(`"${cleanTitle}" salvo!`);
+    navigate('/');
+  };
+
+  return (
+    <div className="min-h-dvh bg-surface gemini-top-glow text-on-surface flex flex-col">
+      <div className="w-full max-w-md mx-auto flex-1 flex flex-col relative">
+        {/* Contextual Header + Top Segmented Control */}
+        <header className="px-page-margin pt-gutter-xl pb-gutter-md flex flex-col gap-gutter-lg">
+          <div className="flex items-center justify-between gap-gutter-md">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Voltar"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-container border border-outline-variant text-on-surface transition-colors duration-state-change hover:bg-surface-container-high"
+            >
+              <span className="material-symbols-outlined text-headline-md">arrow_back</span>
+            </button>
+            <h1 className="font-headline text-headline-md text-on-surface">
+              {habitType === 'epic' ? t('newHabit.titleEpic') : t('newHabit.title')}
+            </h1>
+            <div className="w-10" aria-hidden="true" />
+          </div>
+
+          {/* Segmented Control: Hábito Recorrente vs Missão Épica */}
+          <div
+            role="tablist"
+            aria-label="Tipo de objetivo"
+            className="grid grid-cols-2 gap-gutter-xs rounded-full bg-surface-container border border-outline-variant p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={habitType === 'recurring'}
+              onClick={() => handleSwitchType('recurring')}
+              className={`rounded-full px-3 py-2 font-label text-label-sm transition-colors duration-state-change ${
+                habitType === 'recurring'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {t('newHabit.recurringTab')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={habitType === 'epic'}
+              onClick={() => handleSwitchType('epic')}
+              className={`rounded-full px-3 py-2 font-label text-label-sm transition-colors duration-state-change ${
+                habitType === 'epic'
+                  ? 'bg-criacao text-on-criacao'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {t('newHabit.epicTab')}
+            </button>
+          </div>
+        </header>
+
+        {/* Main Form */}
+        <main className="flex-1 px-page-margin pb-28 flex flex-col gap-gutter-xl">
+          {/* Habit / Quest Title */}
+          <section className="flex flex-col gap-gutter-xs">
+            <label htmlFor="habit-name-input" className="font-label text-label-sm text-on-surface-variant">
+              {habitType === 'epic' ? t('newHabit.epicNameLabel') : t('newHabit.nameLabel')}
+            </label>
+            <input
+              id="habit-name-input"
+              type="text"
+              value={title}
+              onChange={(e) => handleTitleChange(e.target.value)}
+              placeholder={
+                habitType === 'epic'
+                  ? t('newHabit.epicNamePlaceholder')
+                  : t('newHabit.namePlaceholder')
+              }
+              className="w-full rounded-md bg-surface-container border border-outline-variant px-gutter-lg py-3 font-title text-title-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
+            />
+          </section>
+
+          {/* RPG Attribute Selector (100% opacity active, 40% opacity inactive per PROJECT_SPEC.md) */}
+          <section aria-label={t('newHabit.rpgAttribute')} className="flex flex-col gap-gutter-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-sm text-on-surface-variant">
+                {t('newHabit.rpgAttribute')}
+              </span>
+              {!manualAttribute && (
+                <span className="font-label text-label-sm text-intelecto">
+                  {t('newHabit.autoDetected')}
+                </span>
+              )}
+            </div>
+            <div role="radiogroup" aria-label="Escolher atributo" className="grid grid-cols-4 gap-gutter-xs">
+              {(['vitality', 'intellect', 'order', 'creation'] as AttributeKey[]).map((key) => {
+                const active = attribute === key;
+                const styles = ATTRIBUTE_STYLES[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setAttribute(key);
+                      setManualAttribute(true);
+                    }}
+                    className={`rounded-full border px-2 py-2 font-label text-label-sm text-center transition-opacity duration-state-change ${
+                      active ? styles.activePill : styles.inactivePill
+                    }`}
+                  >
+                    {t(`attributes.${key}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* CONDITIONAL BLOCK A: RECURRING HABIT */}
+          {habitType === 'recurring' && (
+            <>
+              {/* How will you complete it? (3 segmented cards — never a dropdown) */}
+              <section aria-label={t('newHabit.howComplete')} className="flex flex-col gap-gutter-md">
+                <span className="font-label text-label-sm text-on-surface-variant">
+                  {t('newHabit.howComplete')}
+                </span>
+
+                <div role="radiogroup" aria-label="Modo de conclusão" className="grid grid-cols-3 gap-gutter-sm">
+                  {(
+                    [
+                      { key: 'check', icon: 'check_circle', label: t('newHabit.checkMode') },
+                      { key: 'counter', icon: 'exposure_plus_1', label: t('newHabit.counterMode') },
+                      { key: 'timer', icon: 'timer', label: t('newHabit.timerMode') },
+                    ] as const
+                  ).map((mode) => {
+                    const active = recurringMode === mode.key;
+                    return (
+                      <button
+                        key={mode.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setRecurringMode(mode.key)}
+                        className={`flex flex-col items-center justify-center gap-gutter-xs rounded-md border p-gutter-md transition-colors duration-state-change ${
+                          active
+                            ? 'bg-intelecto-container/50 border-intelecto active-mode-glow text-on-surface'
+                            : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-on-surface'
+                        }`}
+                      >
+                        <span
+                          className={`material-symbols-outlined text-headline-md ${
+                            active ? 'text-intelecto' : ''
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {mode.icon}
+                        </span>
+                        <span className="font-label text-label-sm text-center">{mode.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Conditional Sub-Input: Counter */}
+                {recurringMode === 'counter' && (
+                  <div className="rounded-lg bg-surface-container border border-intelecto/30 p-gutter-lg flex items-center justify-between gap-gutter-md">
+                    <div className="flex items-center gap-gutter-sm">
+                      <button
+                        type="button"
+                        onClick={() => setCounterTarget((v) => Math.max(1, v - 1))}
+                        aria-label="Diminuir meta"
+                        className="h-9 w-9 rounded-full bg-surface-container-high border border-outline-variant text-on-surface flex items-center justify-center hover:border-intelecto active:scale-95 transition-transform duration-state-change"
+                      >
+                        <span className="material-symbols-outlined text-title-md">remove</span>
+                      </button>
+                      <span className="font-headline text-headline-md text-intelecto tabular-nums min-w-[2.5ch] text-center">
+                        {counterTarget}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCounterTarget((v) => v + 1)}
+                        aria-label="Aumentar meta"
+                        className="h-9 w-9 rounded-full bg-intelecto-container border border-intelecto/40 text-on-intelecto-container flex items-center justify-center hover:bg-primary hover:text-on-primary active:scale-95 transition-transform duration-state-change"
+                      >
+                        <span className="material-symbols-outlined text-title-md">add</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-gutter-sm flex-1 max-w-[140px]">
+                      <label htmlFor="unit-input" className="sr-only">
+                        Unidade
+                      </label>
+                      <input
+                        id="unit-input"
+                        type="text"
+                        value={counterUnit}
+                        onChange={(e) => setCounterUnit(e.target.value)}
+                        placeholder={t('newHabit.unitPlaceholder')}
+                        className="w-full rounded-md bg-surface-container-high border border-outline-variant px-3 py-2 font-body text-body-md text-on-surface text-center focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Conditional Sub-Input: Timer (same styling + quick chips 15m, 30m, 60m) */}
+                {recurringMode === 'timer' && (
+                  <div className="rounded-lg bg-surface-container border border-intelecto/30 p-gutter-lg flex flex-col gap-gutter-md">
+                    <div className="flex items-center justify-between gap-gutter-md">
+                      <div className="flex items-center gap-gutter-sm">
+                        <button
+                          type="button"
+                          onClick={() => setTimerMinutes((v) => Math.max(5, v - 5))}
+                          aria-label="Diminuir minutos"
+                          className="h-9 w-9 rounded-full bg-surface-container-high border border-outline-variant text-on-surface flex items-center justify-center hover:border-intelecto active:scale-95 transition-transform duration-state-change"
+                        >
+                          <span className="material-symbols-outlined text-title-md">remove</span>
+                        </button>
+                        <span className="font-headline text-headline-md text-intelecto tabular-nums min-w-[2.5ch] text-center">
+                          {timerMinutes}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setTimerMinutes((v) => v + 5)}
+                          aria-label="Aumentar minutos"
+                          className="h-9 w-9 rounded-full bg-intelecto-container border border-intelecto/40 text-on-intelecto-container flex items-center justify-center hover:bg-primary hover:text-on-primary active:scale-95 transition-transform duration-state-change"
+                        >
+                          <span className="material-symbols-outlined text-title-md">add</span>
+                        </button>
+                      </div>
+
+                      <span className="rounded-md bg-surface-container-high border border-outline-variant px-4 py-2 font-body text-body-md text-on-surface">
+                        {t('newHabit.minutesLabel')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-gutter-sm">
+                      {QUICK_MINUTES.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setTimerMinutes(m)}
+                          className={`flex-1 rounded-full py-1.5 font-label text-label-sm tabular-nums border transition-colors ${
+                            timerMinutes === m
+                              ? 'bg-intelecto-container border-intelecto/50 text-on-intelecto-container'
+                              : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:text-on-surface'
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* Recurrence Card */}
+              <section
+                aria-label={t('newHabit.recurrence')}
+                className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-outline-variant p-gutter-lg"
+              >
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-sm text-on-surface-variant">
+                    {t('newHabit.recurrence')}
+                  </span>
+                  <label className="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-3 py-1 text-intelecto hover:border-intelecto/40 transition-colors duration-state-change cursor-pointer">
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      alarm
+                    </span>
+                    <input
+                      type="time"
+                      value={reminderTime}
+                      onChange={(e) => setReminderTime(e.target.value)}
+                      className="bg-transparent border-0 p-0 font-label text-label-sm tabular-nums text-on-surface focus:ring-0 w-[56px]"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-7 gap-gutter-xs">
+                  {WEEKDAYS.map((dayLetter, idx) => {
+                    const active = selectedDays.includes(idx);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleDay(idx)}
+                        className={`h-10 w-10 mx-auto rounded-full font-label text-label-sm transition-colors duration-state-change ${
+                          active
+                            ? 'bg-primary text-on-primary'
+                            : 'bg-surface-container-high border border-outline-variant text-on-surface-variant'
+                        }`}
+                      >
+                        {dayLetter}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* CONDITIONAL BLOCK B: EPIC QUEST STRUCTURE */}
+          {habitType === 'epic' && (
+            <section
+              aria-label={t('newHabit.epicStructure')}
+              className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-criacao/35 p-gutter-lg"
+            >
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <span className="inline-flex items-center gap-gutter-xs text-criacao">
+                  <span
+                    className="material-symbols-outlined material-symbols-filled text-title-md"
+                    aria-hidden="true"
+                  >
+                    auto_fix_high
+                  </span>
+                  <span className="font-label text-label-sm text-criacao">
+                    {t('newHabit.epicStructure')}
+                  </span>
+                </span>
+                <span className="font-label text-label-sm text-on-surface-variant">
+                  {t('home.longTerm')}
+                </span>
+              </div>
+
+              {/* 3 Template Selectors */}
+              <div className="grid grid-cols-3 gap-gutter-xs">
+                {(
+                  [
+                    { key: 'modules', label: t('newHabit.byModules') },
+                    { key: 'milestones', label: t('newHabit.freeMilestones') },
+                    { key: 'hours', label: t('newHabit.accumulatedHours') },
+                  ] as const
+                ).map((tpl) => {
+                  const active = epicTemplate === tpl.key;
+                  return (
+                    <button
+                      key={tpl.key}
+                      type="button"
+                      onClick={() => setEpicTemplate(tpl.key)}
+                      className={`rounded-md border py-2 px-2 text-center font-label text-label-sm transition-colors duration-state-change ${
+                        active
+                          ? 'bg-criacao-container/70 border-criacao/60 text-on-criacao-container'
+                          : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {tpl.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Template 1: By Modules */}
+              {epicTemplate === 'modules' && (
+                <div className="rounded-md bg-surface-container-high border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                  <div className="flex items-center justify-between gap-gutter-md">
+                    <span className="font-body text-body-md text-on-surface">
+                      {t('newHabit.modulesCount')}
+                    </span>
+                    <div className="flex items-center gap-gutter-sm">
+                      <button
+                        type="button"
+                        onClick={() => setModuleCount((c) => Math.max(2, c - 1))}
+                        className="h-8 w-8 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                      >
+                        <span className="material-symbols-outlined text-body-md">remove</span>
+                      </button>
+                      <span className="font-headline text-title-md text-criacao tabular-nums min-w-[2ch] text-center">
+                        {moduleCount}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setModuleCount((c) => Math.min(50, c + 1))}
+                        className="h-8 w-8 rounded-full bg-criacao-container border border-criacao/40 text-on-criacao-container flex items-center justify-center"
+                      >
+                        <span className="material-symbols-outlined text-body-md">add</span>
+                      </button>
+                    </div>
+                  </div>
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    {t('newHabit.modulesPreview', { count: moduleCount })}
+                  </p>
+                </div>
+              )}
+
+              {/* Template 2: Free Milestones */}
+              {epicTemplate === 'milestones' && (
+                <div className="flex flex-col gap-gutter-sm">
+                  <div className="flex flex-col gap-gutter-xs">
+                    {milestones.map((ms, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-gutter-sm rounded-md bg-surface-container-high border border-outline-variant px-gutter-md py-2"
+                      >
+                        <span className="font-body text-body-md text-on-surface truncate">
+                          {idx + 1}. {ms}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMilestones((prev) => prev.filter((_, i) => i !== idx))}
+                          aria-label="Remover etapa"
+                          className="text-on-surface-variant hover:text-error transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-title-md">close</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-gutter-sm">
+                    <input
+                      type="text"
+                      value={newMilestoneText}
+                      onChange={(e) => setNewMilestoneText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddMilestone();
+                        }
+                      }}
+                      placeholder={t('newHabit.milestonePlaceholder')}
+                      className="flex-1 rounded-md bg-surface-container-high border border-outline-variant px-3 py-2 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-criacao focus:ring-1 focus:ring-criacao focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddMilestone}
+                      className="rounded-full bg-criacao-container border border-criacao/40 px-3.5 py-2 font-label text-label-sm text-on-criacao-container hover:bg-criacao hover:text-on-criacao transition-colors"
+                    >
+                      {t('newHabit.addMilestone')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Template 3: Accumulated Hours */}
+              {epicTemplate === 'hours' && (
+                <div className="rounded-md bg-surface-container-high border border-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+                  <span className="font-body text-body-md text-on-surface">
+                    {t('newHabit.targetHours')}
+                  </span>
+                  <div className="flex items-center gap-gutter-sm">
+                    <button
+                      type="button"
+                      onClick={() => setTargetHours((h) => Math.max(1, h - 1))}
+                      className="h-8 w-8 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                    >
+                      <span className="material-symbols-outlined text-body-md">remove</span>
+                    </button>
+                    <span className="font-headline text-title-md text-criacao tabular-nums">
+                      {targetHours} {t('newHabit.hoursUnit')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTargetHours((h) => h + 1)}
+                      className="h-8 w-8 rounded-full bg-criacao-container border border-criacao/40 text-on-criacao-container flex items-center justify-center"
+                    >
+                      <span className="material-symbols-outlined text-body-md">add</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Difficulty & Economy Card */}
+          <section
+            aria-label={t('newHabit.difficultyAndEconomy')}
+            className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-outline-variant p-gutter-lg"
+          >
+            <span className="font-label text-label-sm text-on-surface-variant">
+              {t('newHabit.difficultyAndEconomy')}
+            </span>
+
+            <div className="grid grid-cols-4 gap-gutter-xs">
+              {(['easy', 'medium', 'hard', 'epic'] as Difficulty[]).map((diff) => {
+                const active = difficulty === diff;
+                return (
+                  <button
+                    key={diff}
+                    type="button"
+                    onClick={() => handleSelectDifficulty(diff)}
+                    className={`rounded-full border py-1.5 px-2 font-label text-label-sm transition-colors duration-state-change ${
+                      active
+                        ? 'bg-intelecto-container border-intelecto/40 text-on-intelecto-container'
+                        : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    {t(`difficulty.${diff}`)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-gutter-sm">
+              {/* Reward Stepper */}
+              <div className="flex flex-col gap-gutter-sm rounded-md bg-surface-container-high border border-moeda/30 p-gutter-md">
+                <span className="font-label text-label-sm text-on-surface-variant">
+                  {habitType === 'epic' ? t('newHabit.perStepReward') : t('newHabit.reward')}
+                </span>
+                <div className="flex items-center justify-between gap-gutter-xs">
+                  <button
+                    type="button"
+                    onClick={() => setRewardCoins((v) => Math.max(1, v - 1))}
+                    aria-label="Diminuir recompensa"
+                    className="h-7 w-7 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                  >
+                    <span className="material-symbols-outlined text-body-md">remove</span>
+                  </button>
+                  <span className="inline-flex items-center gap-1 font-label text-label-lg text-moeda tabular-nums">
+                    +{rewardCoins}
+                    <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRewardCoins((v) => v + 1)}
+                    aria-label="Aumentar recompensa"
+                    className="h-7 w-7 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                  >
+                    <span className="material-symbols-outlined text-body-md">add</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Penalty (Recurring) OR Completion Bonus (Epic Quest) */}
+              {habitType === 'recurring' ? (
+                <div className="flex flex-col gap-gutter-sm rounded-md bg-surface-container-high border border-error/30 p-gutter-md">
+                  <span className="font-label text-label-sm text-on-surface-variant">
+                    {t('newHabit.withoutShield')}
+                  </span>
+                  <div className="flex items-center justify-between gap-gutter-xs">
+                    <button
+                      type="button"
+                      onClick={() => setPenaltyCoins((v) => Math.max(0, v - 1))}
+                      aria-label="Diminuir penalidade"
+                      className="h-7 w-7 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                    >
+                      <span className="material-symbols-outlined text-body-md">remove</span>
+                    </button>
+                    <span className="inline-flex items-center gap-1 font-label text-label-lg text-error tabular-nums">
+                      -{penaltyCoins}
+                      <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPenaltyCoins((v) => v + 1)}
+                      aria-label="Aumentar penalidade"
+                      className="h-7 w-7 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                    >
+                      <span className="material-symbols-outlined text-body-md">add</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-gutter-sm rounded-md bg-surface-container-high border border-lendario/35 p-gutter-md">
+                  <span className="font-label text-label-sm text-on-surface-variant">
+                    {t('newHabit.completionBonus')}
+                  </span>
+                  <div className="flex items-center justify-between gap-gutter-xs">
+                    <button
+                      type="button"
+                      onClick={() => setCompletionBonus((v) => Math.max(50, v - 50))}
+                      aria-label="Diminuir bônus"
+                      className="h-7 w-7 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                    >
+                      <span className="material-symbols-outlined text-body-md">remove</span>
+                    </button>
+                    <span className="inline-flex items-center gap-1 font-label text-label-lg text-lendario tabular-nums">
+                      +{completionBonus}
+                      <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCompletionBonus((v) => v + 50)}
+                      aria-label="Aumentar bônus"
+                      className="h-7 w-7 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center"
+                    >
+                      <span className="material-symbols-outlined text-body-md">add</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </main>
+
+        {/* Fixed Bottom CTA */}
+        <footer className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-20 bg-surface/95 backdrop-blur-sm border-t border-outline-variant px-page-margin py-gutter-lg">
+          <button
+            type="button"
+            onClick={handleSave}
+            className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-intelecto"
+          >
+            <span className="font-label text-label-lg">
+              {habitType === 'epic' ? t('newHabit.saveEpic') : t('newHabit.saveHabit')}
+            </span>
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+};

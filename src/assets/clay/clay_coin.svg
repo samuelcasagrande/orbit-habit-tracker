@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="coinFace" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="55%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
+    </radialGradient>
+    <linearGradient id="coinRim" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="coinInner" x1="20" y1="16" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#FDE68A" />
+    </linearGradient>
+  </defs>
+  <!-- 3D Clay Coin Edge / Depth (no shadow, no background box) -->
+  <ellipse cx="33.5" cy="33.5" rx="26.5" ry="27.5" fill="#B45309" />
+  <!-- Outer Beveled Rim -->
+  <ellipse cx="31.5" cy="31.5" rx="26.5" ry="27.5" fill="url(#coinRim)" />
+  <!-- Main Matte-Satin Coin Face -->
+  <ellipse cx="31.5" cy="31.5" rx="22" ry="23" fill="url(#coinFace)" />
+  <!-- Soft Recessed Inner Ring -->
+  <ellipse cx="31.5" cy="31.5" rx="17.5" ry="18.5" stroke="url(#coinInner)" stroke-width="2" fill="none" opacity="0.75" />
+  <!-- Subtle 3D Clay Star / Orbit Emblem -->
+  <path
+    d="M31.5 19.5L34.7 26.8L42.5 27.6L36.7 32.9L38.3 40.5L31.5 36.6L24.7 40.5L26.3 32.9L20.5 27.6L28.3 26.8L31.5 19.5Z"
+    fill="#FEF3C7"
+    opacity="0.92"
+  />
+  <!-- Soft Blue Ambient Rim Reflection (3D Clay signature) -->
+  <path
+    d="M14 20C17.5 13.5 24 9.5 31.5 9.5C36 9.5 40.2 10.9 43.6 13.3"
+    stroke="#93C5FD"
+    stroke-width="2"
+    stroke-linecap="round"
+    opacity="0.45"
+  />
+</svg>

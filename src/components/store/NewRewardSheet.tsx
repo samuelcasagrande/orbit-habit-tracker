@@ -1,0 +1,314 @@
+import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
+import { CLAY_ASSETS, REWARD_CLAY_ICONS } from '../../assets/clay';
+import { useOrbit } from '../../context/OrbitContext';
+import { getAutoRarity, RARITY_STYLES } from '../../utils/gamification';
+import type { Rarity, RewardIconKey } from '../../types/orbit';
+
+interface NewRewardSheetProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose }) => {
+  const { t } = useTranslation();
+  const { addReward, formatNumber, showToast } = useOrbit();
+
+  const [iconKey, setIconKey] = useState<RewardIconKey>('milkshake');
+  const [title, setTitle] = useState('Milkshake Especial');
+  const [cost, setCost] = useState(250);
+  const [manualRarity, setManualRarity] = useState<Rarity | null>(null);
+  const [isPinned, setIsPinned] = useState(false);
+  const [rulesExpanded, setRulesExpanded] = useState(false);
+  const [isRecurring, setIsRecurring] = useState(true);
+  const [weeklyLimit, setWeeklyLimit] = useState<number | null>(2);
+  const [voucherExpiryDays, setVoucherExpiryDays] = useState(15);
+
+  const rarity: Rarity = manualRarity ?? getAutoRarity(cost);
+  const rarityStyle = RARITY_STYLES[rarity];
+
+  const handleCostChange = (delta: number) => {
+    setCost((c) => Math.max(50, c + delta));
+    setManualRarity(null); // Re-sync automatic rarity when adjusting cost
+  };
+
+  const handleCycleRarity = () => {
+    const idx = RARITY_ORDER.indexOf(rarity);
+    setManualRarity(RARITY_ORDER[(idx + 1) % RARITY_ORDER.length]);
+  };
+
+  const handleSave = () => {
+    const cleanTitle = title.trim() || 'Nova Recompensa';
+    addReward({
+      title: cleanTitle,
+      iconKey,
+      costCoins: cost,
+      rarity,
+      isPinned,
+      isRecurring,
+      weeklyLimit: isRecurring ? weeklyLimit : null,
+      voucherExpiryDays,
+    });
+    showToast(t('newReward.createdToast', { title: cleanTitle }));
+    setManualRarity(null);
+    onClose();
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="absolute inset-0 bg-black/70 backdrop-blur-xs"
+          />
+
+          {/* Bottom Sheet Container */}
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('newReward.title')}
+            className="relative z-10 w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-xl bg-surface-container border-t border-outline-variant overflow-hidden"
+          >
+            {/* Handle + Header */}
+            <header className="px-page-margin pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md border-b border-outline-variant shrink-0">
+              <div className="mx-auto h-1 w-10 rounded-full bg-outline" aria-hidden="true" />
+              <div className="flex items-center justify-between gap-gutter-md">
+                <h2 className="font-headline text-headline-md text-on-surface">
+                  {t('newReward.title')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Fechar"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface transition-colors duration-state-change"
+                >
+                  <span className="material-symbols-outlined text-title-md">close</span>
+                </button>
+              </div>
+            </header>
+
+            {/* Scrollable Form Body */}
+            <div className="flex-1 overflow-y-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-xl">
+              {/* 3D Clay Icon Picker Grid (4x2) */}
+              <section aria-label={t('newReward.iconLabel')} className="flex flex-col gap-gutter-sm">
+                <span className="font-label text-label-sm text-on-surface-variant">
+                  {t('newReward.iconLabel')}
+                </span>
+                <div className="grid grid-cols-4 gap-gutter-sm">
+                  {REWARD_CLAY_ICONS.map((item) => {
+                    const selected = iconKey === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        aria-label={item.labelPt}
+                        onClick={() => setIconKey(item.key)}
+                        className={`flex flex-col items-center gap-gutter-xs rounded-md p-2 transition-colors duration-state-change ${
+                          selected
+                            ? 'bg-intelecto-container/50 border-2 border-intelecto'
+                            : 'bg-surface-container-high border border-outline-variant hover:border-intelecto/40'
+                        }`}
+                      >
+                        <img
+                          src={item.src}
+                          alt={item.labelPt}
+                          className="h-12 w-12 rounded-md object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Reward Name */}
+              <section className="flex flex-col gap-gutter-xs">
+                <label htmlFor="reward-name" className="font-label text-label-sm text-on-surface-variant">
+                  {t('newReward.nameLabel')}
+                </label>
+                <input
+                  id="reward-name"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={t('newReward.namePlaceholder')}
+                  className="w-full rounded-md bg-surface-container-high border border-outline-variant px-gutter-lg py-3 font-title text-title-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
+                />
+              </section>
+
+              {/* Cost Stepper + Automatic/Overridable Rarity Badge */}
+              <section className="flex flex-col gap-gutter-sm rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-sm text-on-surface-variant">
+                    {t('newReward.costLabel')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCycleRarity}
+                    title="Clique para ajustar a raridade manualmente"
+                    className={`inline-flex items-center gap-1 font-label text-label-sm rounded-full px-2.5 py-0.5 transition-transform active:scale-95 ${rarityStyle.badge}`}
+                  >
+                    <span>{t(`rarity.${rarity}`)}</span>
+                    <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                      tune
+                    </span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-gutter-md pt-gutter-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleCostChange(-50)}
+                    aria-label="Diminuir custo"
+                    className="h-10 w-10 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center hover:border-intelecto active:scale-95 transition-transform duration-state-change"
+                  >
+                    <span className="material-symbols-outlined text-title-md">remove</span>
+                  </button>
+
+                  <span className="inline-flex items-center gap-gutter-sm font-headline text-headline-lg text-moeda tabular-nums">
+                    {formatNumber(cost)}
+                    <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-7 w-7 shrink-0" />
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCostChange(50)}
+                    aria-label="Aumentar custo"
+                    className="h-10 w-10 rounded-full bg-intelecto-container border border-intelecto/40 text-on-intelecto-container flex items-center justify-center hover:bg-primary hover:text-on-primary active:scale-95 transition-transform duration-state-change"
+                  >
+                    <span className="material-symbols-outlined text-title-md">add</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Pin as Primary Goal Switch */}
+              <section className="flex items-center justify-between gap-gutter-md rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
+                <div className="flex items-center gap-gutter-md">
+                  <span
+                    className="material-symbols-outlined material-symbols-filled text-lendario text-headline-md"
+                    aria-hidden="true"
+                  >
+                    flag
+                  </span>
+                  <span className="font-title text-title-md text-on-surface">
+                    {t('newReward.pinLabel')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isPinned}
+                  aria-label={t('newReward.pinLabel')}
+                  onClick={() => setIsPinned((p) => !p)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-state-change ${
+                    isPinned
+                      ? 'bg-primary'
+                      : 'bg-surface-container border border-outline-variant'
+                  }`}
+                >
+                  <span
+                    className={`inline-block rounded-full transition-transform duration-state-change ${
+                      isPinned
+                        ? 'h-6 w-6 translate-x-5 bg-on-primary'
+                        : 'h-5 w-5 translate-x-0 bg-on-surface-variant'
+                    }`}
+                  />
+                </button>
+              </section>
+
+              {/* Progressive Disclosure Accordion: Rules & Limits (Collapsed by Default) */}
+              <section className="rounded-lg bg-surface-container-high border border-outline-variant overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={rulesExpanded}
+                  onClick={() => setRulesExpanded((e) => !e)}
+                  className="w-full flex items-center justify-between gap-gutter-md p-gutter-lg text-left hover:bg-surface-container transition-colors duration-state-change"
+                >
+                  <span className="font-label text-label-lg text-on-surface-variant">
+                    {t('newReward.rulesAccordion')}
+                  </span>
+                  <span className="material-symbols-outlined text-headline-md text-on-surface-variant">
+                    {rulesExpanded ? 'expand_less' : 'expand_more'}
+                  </span>
+                </button>
+
+                {rulesExpanded && (
+                  <div className="px-gutter-lg pb-gutter-lg pt-gutter-sm flex flex-col gap-gutter-md border-t border-outline-variant">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-body-md text-on-surface">
+                        {t('newReward.frequency')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsRecurring((r) => !r)}
+                        className="rounded-full bg-intelecto-container px-3 py-1 font-label text-label-sm text-on-intelecto-container"
+                      >
+                        {isRecurring ? t('newReward.recurring') : t('newReward.oneTime')}
+                      </button>
+                    </div>
+
+                    {isRecurring && (
+                      <div className="flex items-center justify-between">
+                        <span className="font-body text-body-md text-on-surface">
+                          {t('newReward.weeklyLimit')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWeeklyLimit((prev) => (prev === null ? 1 : prev >= 3 ? null : prev + 1))
+                          }
+                          className="rounded-full bg-surface-container border border-outline-variant px-3 py-1 font-label text-label-sm text-on-surface-variant tabular-nums"
+                        >
+                          {weeklyLimit
+                            ? t('newReward.perWeek', { count: weeklyLimit })
+                            : t('newReward.noLimit')}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-body-md text-on-surface">
+                        {t('newReward.voucherValidity')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVoucherExpiryDays((d) => (d === 7 ? 15 : d === 15 ? 30 : 7))
+                        }
+                        className="rounded-full bg-surface-container border border-outline-variant px-3 py-1 font-label text-label-sm text-on-surface-variant tabular-nums"
+                      >
+                        {t('newReward.daysAfterRedeem', { days: voucherExpiryDays })}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* Fixed Bottom Primary CTA */}
+            <footer className="bg-surface-container border-t border-outline-variant px-page-margin py-gutter-lg shrink-0">
+              <button
+                type="button"
+                onClick={handleSave}
+                className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99]"
+              >
+                <span className="font-label text-label-lg">{t('newReward.saveReward')}</span>
+              </button>
+            </footer>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};
