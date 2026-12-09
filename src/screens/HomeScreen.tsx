@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AppShell } from '../components/layout/AppShell';
-import { AvatarRenderer } from '../components/avatar/AvatarRenderer';
+import { UserAvatar } from '../components/avatar/UserAvatar';
 import { HabitIconBadge } from '../components/habits/HabitIconBadge';
 import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
@@ -437,7 +437,7 @@ export const HomeScreen: React.FC = () => {
             className="flex items-center gap-gutter-md text-left group"
           >
             <div className="relative h-12 w-12 shrink-0 rounded-full bg-surface-container-high border border-intelecto/40 p-0.5 group-hover:border-intelecto transition-colors">
-              <AvatarRenderer config={profile.avatar} size="full" alt={profile.displayName} />
+              <UserAvatar config={profile.avatar} size="full" alt={profile.displayName} />
               <span className="absolute -bottom-1 -right-1.5 z-50 rounded-full bg-primary px-1.5 py-0.5 font-label text-label-sm text-on-primary tabular-nums border border-surface">
                 {t('home.levelShort', { level: profile.level })}
               </span>

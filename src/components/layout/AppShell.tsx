@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS } from '../../assets/clay';
-import { AvatarRenderer } from '../avatar/AvatarRenderer';
+import { UserAvatar } from '../avatar/UserAvatar';
 import { useOrbit } from '../../context/OrbitContext';
 import { ToastBanner } from '../ui/ToastBanner';
 import { GamificationModals } from '../modals/GamificationModals';
@@ -205,7 +205,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             }`}
           >
             <div className="relative h-10 w-10 shrink-0 rounded-full border border-intelecto/40 p-0.5">
-              <AvatarRenderer config={profile.avatar} size="full" alt={profile.displayName} />
+              <UserAvatar config={profile.avatar} size="full" alt={profile.displayName} />
               <span className="absolute -bottom-1 -right-1 rounded-full bg-primary px-1 text-[10px] font-label font-semibold text-on-primary tabular-nums border border-surface z-50">
                 {profile.level}
               </span>

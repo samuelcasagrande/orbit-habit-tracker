@@ -9,7 +9,7 @@ import {
   INITIAL_PROFILE,
   INITIAL_REWARDS,
 } from '../data/mockData';
-import { normalizeAvatarConfig } from '../data/avatarLayers';
+import { normalizeAvatarConfig } from '../components/avatar/UserAvatar';
 import {
   applyPermanentXp,
   evaluateDailyRollover,

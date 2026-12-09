@@ -22,34 +22,9 @@ export type RewardIconKey =
   | 'book'
   | 'suitcase';
 
-export type AvatarSkinTone = 'light' | 'medium' | 'tan' | 'brown' | 'deep';
-
-export type AvatarHairStyle =
-  | 'bald'
-  | 'short_fade'
-  | 'curly_top'
-  | 'wavy_medium'
-  | 'long_straight'
-  | 'ponytail'
-  | 'bob_cut';
-
-export type AvatarBeardStyle = 'none' | 'stubble' | 'short' | 'full' | 'goatee';
-
-export type AvatarAccessory =
-  | 'none'
-  | 'cap'
-  | 'glasses'
-  | 'sunglasses'
-  | 'beanie'
-  | 'headphones';
-
 export interface AvatarConfig {
   gender: 'male' | 'female';
-  skinTone: AvatarSkinTone;
-  hairStyle: AvatarHairStyle;
-  hairColor: string;
-  beardStyle: AvatarBeardStyle;
-  accessory: AvatarAccessory;
+  photoUrl?: string | null;
 }
 
 export interface AttributeStat {

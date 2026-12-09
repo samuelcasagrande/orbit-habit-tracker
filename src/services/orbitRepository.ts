@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { normalizeAvatarConfig } from '../data/avatarLayers';
+import { normalizeAvatarConfig } from '../components/avatar/UserAvatar';
 import { DEFAULT_HABIT_ICON_SLUG } from './habitIcons';
 import {
   computeVoucherDaysLeft,

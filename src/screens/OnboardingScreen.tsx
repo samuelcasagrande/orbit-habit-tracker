@@ -1,20 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AvatarRenderer } from '../components/avatar/AvatarRenderer';
-import {
-  AVATAR_ACCESSORIES,
-  AVATAR_BEARD_STYLES,
-  AVATAR_HAIR_COLORS,
-  AVATAR_HAIR_STYLES,
-  AVATAR_SKIN_TONES,
-  getLocalizedText,
-  normalizeAvatarConfig,
-} from '../data/avatarLayers';
+import { UserAvatar, normalizeAvatarConfig } from '../components/avatar/UserAvatar';
+import { useAuth } from '../context/AuthContext';
 import { useOrbit } from '../context/OrbitContext';
-import type { AvatarConfig, Language } from '../types/orbit';
-
-type CustomizerTab = 'skin' | 'hair' | 'beard' | 'accessories';
+import {
+  deleteUserAvatarPhoto,
+  MAX_AVATAR_SIZE_MB,
+  uploadUserAvatarPhoto,
+} from '../services/avatarUpload';
+import type { AvatarConfig } from '../types/orbit';
 
 export const OnboardingScreen: React.FC = () => {
   const { t } = useTranslation();
@@ -22,43 +17,49 @@ export const OnboardingScreen: React.FC = () => {
   const [searchParams] = useSearchParams();
   const isEditMode = searchParams.get('mode') === 'edit';
 
+  const { user, isCloudMode } = useAuth();
   const { profile, updateProfileOnboarding, showToast } = useOrbit();
-  const lang: Language = profile.language;
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [avatar, setAvatar] = useState<AvatarConfig>(() => normalizeAvatarConfig(profile.avatar));
-  const [activeTab, setActiveTab] = useState<CustomizerTab>('skin');
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [age, setAge] = useState(String(profile.age));
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Enforce gender rule: if female is selected, never stay on beard tab and always clear beardStyle
-  const visibleTabs: CustomizerTab[] =
-    avatar.gender === 'male'
-      ? ['skin', 'hair', 'beard', 'accessories']
-      : ['skin', 'hair', 'accessories'];
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
 
-  useEffect(() => {
-    if (avatar.gender === 'female' && activeTab === 'beard') {
-      setActiveTab('hair');
+    setUploadError(null);
+    setUploading(true);
+    const result = await uploadUserAvatarPhoto(file, isCloudMode && user ? user.id : null);
+    setUploading(false);
+
+    if (!result.ok || !result.url) {
+      if (result.errorCode === 'file_too_large') {
+        setUploadError(t('onboarding.photoTooLarge', { maxMb: MAX_AVATAR_SIZE_MB }));
+      } else if (result.errorCode === 'invalid_type') {
+        setUploadError(t('onboarding.photoInvalidType'));
+      } else {
+        setUploadError(result.errorMessage || t('onboarding.photoUploadError'));
+      }
+      return;
     }
-  }, [avatar.gender, activeTab]);
 
-  const handleGenderChange = (gender: 'male' | 'female') => {
-    setAvatar((prev) => ({
-      ...prev,
-      gender,
-      // Conditional Gender Rule: automatically reset beardStyle to 'none' when switching to female
-      beardStyle: gender === 'female' ? 'none' : prev.beardStyle,
-    }));
+    setAvatar((prev) => ({ ...prev, photoUrl: result.url }));
+    showToast(t('onboarding.photoUpdatedToast'));
   };
 
-  const hairColorDisabled =
-    avatar.hairStyle === 'bald' && (avatar.gender === 'female' || avatar.beardStyle === 'none');
-
-  const selectedSkin = AVATAR_SKIN_TONES.find((s) => s.id === avatar.skinTone) ?? AVATAR_SKIN_TONES[1];
-  const selectedHairStyle =
-    AVATAR_HAIR_STYLES.find((h) => h.id === avatar.hairStyle) ?? AVATAR_HAIR_STYLES[0];
-  const selectedAccessory =
-    AVATAR_ACCESSORIES.find((a) => a.id === avatar.accessory) ?? AVATAR_ACCESSORIES[0];
+  const handleRemovePhoto = async () => {
+    setUploadError(null);
+    if (isCloudMode && user) {
+      await deleteUserAvatarPhoto(user.id);
+    }
+    setAvatar((prev) => ({ ...prev, photoUrl: null }));
+    showToast(t('onboarding.photoRemovedToast'));
+  };
 
   const handleSave = () => {
     const cleanAvatar = normalizeAvatarConfig(avatar);
@@ -112,54 +113,91 @@ export const OnboardingScreen: React.FC = () => {
 
         {/* Main Content */}
         <main className="flex-1 px-page-margin pb-28 flex flex-col gap-gutter-xl">
-          {/* Live Layered Avatar Pedestal Stage */}
-          <section aria-label="Pré-visualização do avatar" className="flex flex-col items-center justify-center py-gutter-sm">
-            <div className="relative flex flex-col items-center justify-center w-full rounded-xl bg-surface-container border border-outline-variant p-gutter-lg pedestal-glow">
-              <div className="relative h-44 w-44 rounded-full border-2 border-intelecto/40 bg-surface-container-high p-1.5 overflow-hidden">
-                <AvatarRenderer config={avatar} size="full" alt={displayName || 'Avatar Orbit'} />
+          {/* Profile Photo & Generic Gender Silhouette Stage */}
+          <section aria-label={t('onboarding.photoSectionLabel')} className="flex flex-col items-center">
+            <div className="relative flex flex-col items-center justify-center w-full rounded-xl bg-surface-container border border-outline-variant p-gutter-xl pedestal-glow gap-gutter-md">
+              <div className="relative h-36 w-36 rounded-full border-2 border-intelecto/40 bg-surface-container-high p-1">
+                <UserAvatar config={avatar} size="full" alt={displayName || 'Avatar Orbit'} />
+
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label={avatar.photoUrl ? t('onboarding.changePhoto') : t('onboarding.uploadPhoto')}
+                  className="absolute bottom-0 right-0 h-10 w-10 rounded-full bg-primary text-on-primary border-2 border-surface flex items-center justify-center hover:bg-intelecto transition-colors active:scale-95 disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-title-md">
+                    {uploading ? 'progress_activity' : 'photo_camera'}
+                  </span>
+                </button>
               </div>
 
-              {/* Active customization summary pills */}
-              <div className="mt-gutter-md flex flex-wrap items-center justify-center gap-gutter-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-high border border-outline-variant px-2.5 py-0.5 font-label text-label-sm text-on-surface-variant">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full border border-white/20"
-                    style={{ backgroundColor: selectedSkin.hex }}
-                  />
-                  {getLocalizedText(selectedSkin.label, lang)}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-high border border-outline-variant px-2.5 py-0.5 font-label text-label-sm text-on-surface-variant">
-                  {avatar.hairStyle !== 'bald' && (
-                    <span
-                      className="h-2.5 w-2.5 rounded-full border border-white/20"
-                      style={{ backgroundColor: avatar.hairColor }}
-                    />
-                  )}
-                  {getLocalizedText(selectedHairStyle.label, lang)}
-                </span>
-                {avatar.accessory !== 'none' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-intelecto-container border border-intelecto/40 px-2.5 py-0.5 font-label text-label-sm text-on-intelecto-container">
-                    {getLocalizedText(selectedAccessory.label, lang)}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handleFileChange(e)}
+                className="hidden"
+              />
+
+              <div className="flex flex-wrap items-center justify-center gap-gutter-sm">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-gutter-xs rounded-full bg-intelecto-container border border-intelecto/40 px-4 py-2 font-label text-label-sm text-on-intelecto-container hover:bg-primary hover:text-on-primary transition-colors disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                    upload
                   </span>
+                  <span>
+                    {uploading
+                      ? t('common.loading')
+                      : avatar.photoUrl
+                        ? t('onboarding.changePhoto')
+                        : t('onboarding.uploadPhoto')}
+                  </span>
+                </button>
+
+                {avatar.photoUrl && (
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => void handleRemovePhoto()}
+                    className="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-3.5 py-2 font-label text-label-sm text-on-surface-variant hover:text-error hover:border-error/40 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      delete
+                    </span>
+                    <span>{t('onboarding.removePhoto')}</span>
+                  </button>
                 )}
               </div>
 
-              {/* Circular Pedestal Base */}
-              <div
-                className="mt-gutter-md h-2 w-32 rounded-full bg-intelecto/25 border border-intelecto/30"
-                aria-hidden="true"
-              />
+              <p className="font-body text-body-sm text-on-surface-variant text-center">
+                {t('onboarding.photoHint', { maxMb: MAX_AVATAR_SIZE_MB })}
+              </p>
+
+              {uploadError && (
+                <p className="font-body text-body-sm text-error text-center">{uploadError}</p>
+              )}
             </div>
           </section>
 
-          {/* Companion Gender Selector */}
+          {/* Gender Selector (controls default generic silhouette) */}
           <section
             aria-label={t('onboarding.genderLabel')}
             className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-outline-variant p-gutter-lg"
           >
-            <span className="font-label text-label-sm text-on-surface-variant">
-              {t('onboarding.genderLabel')}
-            </span>
+            <div className="flex flex-col gap-0.5">
+              <span className="font-label text-label-sm text-on-surface-variant">
+                {t('onboarding.genderLabel')}
+              </span>
+              <span className="font-body text-body-sm text-on-surface-variant/80">
+                {t('onboarding.genderHelper')}
+              </span>
+            </div>
+
             <div role="radiogroup" aria-label={t('onboarding.genderLabel')} className="grid grid-cols-2 gap-gutter-sm">
               {(['male', 'female'] as const).map((gender) => {
                 const selected = avatar.gender === gender;
@@ -169,7 +207,7 @@ export const OnboardingScreen: React.FC = () => {
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => handleGenderChange(gender)}
+                    onClick={() => setAvatar((prev) => ({ ...prev, gender }))}
                     className={`flex items-center justify-center gap-gutter-sm rounded-md py-3 px-gutter-md transition-colors duration-state-change ${
                       selected
                         ? 'bg-intelecto-container border border-intelecto/40 text-on-intelecto-container'
@@ -186,236 +224,6 @@ export const OnboardingScreen: React.FC = () => {
                 );
               })}
             </div>
-          </section>
-
-          {/* Layered Avatar Customizer Tabs (3 tabs for female, 4 tabs for male) */}
-          <section
-            aria-label="Personalização do avatar"
-            className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-outline-variant p-gutter-lg"
-          >
-            <div
-              role="tablist"
-              aria-label="Categorias de personalização"
-              className={`grid gap-gutter-xs rounded-full bg-surface-container-high p-1 ${
-                visibleTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
-              }`}
-            >
-              {visibleTabs.map((tab) => {
-                const active = activeTab === tab;
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveTab(tab)}
-                    className={`rounded-full py-1.5 px-2 font-label text-label-sm transition-colors duration-state-change ${
-                      active
-                        ? 'bg-intelecto-container text-on-intelecto-container'
-                        : 'text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {t(`onboarding.tabs.${tab}`)}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Skin Tone Panel */}
-            {activeTab === 'skin' && (
-              <div className="flex flex-col gap-gutter-md">
-                <div className="flex items-center justify-between">
-                  <span className="font-label text-label-sm text-on-surface-variant">
-                    {t('onboarding.skinTone')}
-                  </span>
-                  <span className="font-label text-label-sm text-intelecto">
-                    {getLocalizedText(selectedSkin.label, lang)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  {AVATAR_SKIN_TONES.map((swatch) => {
-                    const active = avatar.skinTone === swatch.id;
-                    return (
-                      <button
-                        key={swatch.id}
-                        type="button"
-                        aria-label={getLocalizedText(swatch.label, lang)}
-                        onClick={() => setAvatar((prev) => ({ ...prev, skinTone: swatch.id }))}
-                        className={`h-11 w-11 rounded-full border-2 p-0.5 transition-transform duration-state-change active:scale-95 ${
-                          active ? 'border-intelecto scale-105' : 'border-outline-variant'
-                        }`}
-                      >
-                        <span
-                          className="block h-full w-full rounded-full"
-                          style={{ backgroundColor: swatch.hex }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Hair Style + Hair Color Panel ('bald' is always first!) */}
-            {activeTab === 'hair' && (
-              <div className="flex flex-col gap-gutter-md">
-                <span className="font-label text-label-sm text-on-surface-variant">
-                  {t('onboarding.hairStyleLabel')}
-                </span>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-gutter-sm">
-                  {AVATAR_HAIR_STYLES.map((style) => {
-                    const active = avatar.hairStyle === style.id;
-                    return (
-                      <button
-                        key={style.id}
-                        type="button"
-                        onClick={() => setAvatar((prev) => ({ ...prev, hairStyle: style.id }))}
-                        className={`flex flex-col items-center gap-gutter-xs rounded-md border p-2 transition-colors duration-state-change ${
-                          active
-                            ? 'bg-intelecto-container/50 border-intelecto text-on-surface'
-                            : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:border-intelecto/40'
-                        }`}
-                      >
-                        <AvatarRenderer
-                          config={{ ...avatar, hairStyle: style.id, accessory: 'none' }}
-                          size={48}
-                          rounded
-                        />
-                        <span className="font-label text-label-sm text-center leading-tight">
-                          {getLocalizedText(style.label, lang)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Hair Color Swatches (disabled when bald + no beard) */}
-                {!hairColorDisabled && (
-                  <div className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
-                    <span className="font-label text-label-sm text-on-surface-variant">
-                      {t('onboarding.hairColor')}
-                    </span>
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      {AVATAR_HAIR_COLORS.map((swatch) => {
-                        const active = avatar.hairColor.toLowerCase() === swatch.hex.toLowerCase();
-                        return (
-                          <button
-                            key={swatch.id}
-                            type="button"
-                            aria-label={getLocalizedText(swatch.label, lang)}
-                            onClick={() => setAvatar((prev) => ({ ...prev, hairColor: swatch.hex }))}
-                            className={`h-9 w-9 rounded-full border-2 p-0.5 transition-transform duration-state-change active:scale-95 ${
-                              active ? 'border-intelecto scale-105' : 'border-outline-variant'
-                            }`}
-                          >
-                            <span
-                              className="block h-full w-full rounded-full"
-                              style={{ backgroundColor: swatch.hex }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Beard Panel (rendered strictly for male avatars only) */}
-            {activeTab === 'beard' && avatar.gender === 'male' && (
-              <div className="flex flex-col gap-gutter-md">
-                <span className="font-label text-label-sm text-on-surface-variant">
-                  {t('onboarding.beardStyle')}
-                </span>
-                <div className="grid grid-cols-3 gap-gutter-sm">
-                  {AVATAR_BEARD_STYLES.map((item) => {
-                    const active = avatar.beardStyle === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setAvatar((prev) => ({ ...prev, beardStyle: item.id }))}
-                        className={`flex flex-col items-center gap-gutter-xs rounded-md border p-2 transition-colors duration-state-change ${
-                          active
-                            ? 'bg-intelecto-container/50 border-intelecto text-on-surface'
-                            : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:border-intelecto/40'
-                        }`}
-                      >
-                        <AvatarRenderer
-                          config={{ ...avatar, beardStyle: item.id, accessory: 'none' }}
-                          size={48}
-                          rounded
-                        />
-                        <span className="font-label text-label-sm text-center">
-                          {getLocalizedText(item.label, lang)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Allow hair/beard color selection when beard is active (even if bald!) */}
-                {avatar.beardStyle !== 'none' && (
-                  <div className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
-                    <span className="font-label text-label-sm text-on-surface-variant">
-                      {t('onboarding.hairColor')}
-                    </span>
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      {AVATAR_HAIR_COLORS.map((swatch) => {
-                        const active = avatar.hairColor.toLowerCase() === swatch.hex.toLowerCase();
-                        return (
-                          <button
-                            key={swatch.id}
-                            type="button"
-                            aria-label={getLocalizedText(swatch.label, lang)}
-                            onClick={() => setAvatar((prev) => ({ ...prev, hairColor: swatch.hex }))}
-                            className={`h-9 w-9 rounded-full border-2 p-0.5 transition-transform duration-state-change active:scale-95 ${
-                              active ? 'border-intelecto scale-105' : 'border-outline-variant'
-                            }`}
-                          >
-                            <span
-                              className="block h-full w-full rounded-full"
-                              style={{ backgroundColor: swatch.hex }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Accessories Panel */}
-            {activeTab === 'accessories' && (
-              <div className="flex flex-col gap-gutter-md">
-                <span className="font-label text-label-sm text-on-surface-variant">
-                  {t('onboarding.hatsAndGlasses')}
-                </span>
-                <div className="grid grid-cols-3 gap-gutter-sm">
-                  {AVATAR_ACCESSORIES.map((item) => {
-                    const active = avatar.accessory === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setAvatar((prev) => ({ ...prev, accessory: item.id }))}
-                        className={`flex flex-col items-center gap-gutter-xs rounded-md border p-2 transition-colors duration-state-change ${
-                          active
-                            ? 'bg-intelecto-container/50 border-intelecto text-on-surface'
-                            : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:border-intelecto/40'
-                        }`}
-                      >
-                        <AvatarRenderer config={{ ...avatar, accessory: item.id }} size={48} rounded />
-                        <span className="font-label text-label-sm text-center">
-                          {getLocalizedText(item.label, lang)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </section>
 
           {/* Name & Age Fields */}
@@ -456,8 +264,9 @@ export const OnboardingScreen: React.FC = () => {
         <footer className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-20 bg-surface/95 backdrop-blur-sm border-t border-outline-variant px-page-margin py-gutter-lg">
           <button
             type="button"
+            disabled={uploading}
             onClick={handleSave}
-            className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-intelecto"
+            className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-intelecto"
           >
             <span className="font-label text-label-lg">
               {isEditMode ? t('onboarding.saveAvatar') : t('onboarding.startJourney')}

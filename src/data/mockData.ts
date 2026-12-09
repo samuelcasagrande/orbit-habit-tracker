@@ -6,7 +6,6 @@ import type {
   Reward,
   UserProfile,
 } from '../types/orbit';
-import { DEFAULT_AVATAR_CONFIG } from './avatarLayers';
 import {
   getLocalDateKey,
   getNextFreeShieldLevel,
@@ -36,7 +35,7 @@ export const INITIAL_PROFILE: UserProfile = {
   perfectDayBonusPercent: getPerfectDayBonusPercent(7), // +23% (20 + floor(6/2))
   nextFreeShieldLevel: getNextFreeShieldLevel(7), // Lv. 10
   lastRolloverDate: getLocalDateKey(),
-  avatar: { ...DEFAULT_AVATAR_CONFIG },
+  avatar: { gender: 'male', photoUrl: null },
   attributes: {
     vitality: { key: 'vitality', level: 8, progressPercent: 78, xp: 936 },
     intellect: { key: 'intellect', level: 6, progressPercent: 64, xp: 576 },
