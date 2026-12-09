@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../components/layout/AppShell';
+import { AvatarRenderer } from '../components/avatar/AvatarRenderer';
 import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
 import { ATTRIBUTE_STYLES } from '../utils/gamification';
@@ -20,11 +21,6 @@ export const ProfileScreen: React.FC = () => {
   const { profile, ledger, heatmapCells, formatNumber } = useOrbit();
 
   const xpPercent = Math.min(100, Math.round((profile.xp / profile.xpForNextLevel) * 100));
-  const avatarSrc =
-    profile.avatar.gender === 'female'
-      ? CLAY_ASSETS.avatarHalfbodyFemale
-      : CLAY_ASSETS.avatarSamuel;
-
   const attributeOrder: AttributeKey[] = ['vitality', 'intellect', 'order', 'creation'];
 
   return (
@@ -47,18 +43,14 @@ export const ProfileScreen: React.FC = () => {
       <main className="flex-1 px-page-margin pb-28 lg:pb-12 flex flex-col gap-gutter-xl">
         {/* Hero Profile Section */}
         <section aria-label="Resumo do jogador" className="flex flex-col items-center gap-gutter-md">
-          {/* 3D Clay Avatar + Edit Trigger */}
+          {/* Layered Avatar + Edit Trigger */}
           <div className="relative inline-flex h-24 w-24 items-center justify-center rounded-full bg-surface-container border border-intelecto/40 p-1">
-            <img
-              src={avatarSrc}
-              alt={profile.displayName}
-              className="h-full w-full rounded-full object-cover"
-            />
+            <AvatarRenderer config={profile.avatar} size="full" alt={profile.displayName} />
             <button
               type="button"
               onClick={() => navigate('/onboarding?mode=edit')}
               aria-label="Editar avatar"
-              className="absolute bottom-0 right-0 h-8 w-8 rounded-full bg-primary text-on-primary flex items-center justify-center border-2 border-surface hover:bg-intelecto transition-colors duration-state-change"
+              className="absolute bottom-0 right-0 z-50 h-8 w-8 rounded-full bg-primary text-on-primary flex items-center justify-center border-2 border-surface hover:bg-intelecto transition-colors duration-state-change"
             >
               <span className="material-symbols-outlined text-body-md">edit</span>
             </button>

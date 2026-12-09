@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AppShell } from '../components/layout/AppShell';
+import { AvatarRenderer } from '../components/avatar/AvatarRenderer';
+import { HabitIconBadge } from '../components/habits/HabitIconBadge';
 import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
 import { CLAY_ASSETS } from '../assets/clay';
@@ -78,52 +80,57 @@ const TimerHabitCard: React.FC<{
             : 'border-outline-variant'
       }`}
     >
-      <div className="flex flex-col gap-gutter-sm flex-1 min-w-0">
-        <h3
-          className={`font-title text-title-md ${
-            habit.isCompletedToday ? 'text-on-surface-variant line-through' : 'text-on-surface'
-          }`}
-        >
-          {habit.title} —{' '}
-          <span className={`tabular-nums ${running ? 'text-intelecto' : 'text-on-surface-variant'}`}>
-            {habit.isCompletedToday
-              ? `${habit.targetValue} min`
-              : running || elapsedSeconds > 0
-                ? `${formattedClock} ${running ? t('home.inProgress') : ''}`
-                : `${habit.targetValue} min`}
-          </span>
-        </h3>
-
-        {(running || elapsedSeconds > 0 || habit.isCompletedToday) && (
-          <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-[width] duration-state-change ${
-                habit.isCompletedToday ? 'bg-vitalidade' : 'bg-intelecto'
-              }`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
+      <div className="flex items-center gap-gutter-md flex-1 min-w-0">
+        {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
+          <HabitIconBadge slug={habit.iconSlug} size={38} />
         )}
-
-        <div className="flex flex-wrap items-center gap-gutter-sm">
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
-          >
-            {t(`attributes.${habit.attribute}`)}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
-              habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
+        <div className="flex flex-col gap-gutter-sm flex-1 min-w-0">
+          <h3
+            className={`font-title text-title-md ${
+              habit.isCompletedToday ? 'text-on-surface-variant line-through' : 'text-on-surface'
             }`}
           >
-            +{habit.rewardCoins}
-            <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
-          </span>
-          {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
-            <span className="font-label text-label-sm text-error tabular-nums">
-              -{habit.penaltyCoins}
+            {habit.title} —{' '}
+            <span className={`tabular-nums ${running ? 'text-intelecto' : 'text-on-surface-variant'}`}>
+              {habit.isCompletedToday
+                ? `${habit.targetValue} min`
+                : running || elapsedSeconds > 0
+                  ? `${formattedClock} ${running ? t('home.inProgress') : ''}`
+                  : `${habit.targetValue} min`}
             </span>
+          </h3>
+
+          {(running || elapsedSeconds > 0 || habit.isCompletedToday) && (
+            <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-[width] duration-state-change ${
+                  habit.isCompletedToday ? 'bg-vitalidade' : 'bg-intelecto'
+                }`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
+            >
+              {t(`attributes.${habit.attribute}`)}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
+                habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
+              }`}
+            >
+              +{habit.rewardCoins}
+              <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+            </span>
+            {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
+              <span className="font-label text-label-sm text-error tabular-nums">
+                -{habit.penaltyCoins}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -208,7 +215,10 @@ const EpicQuestCard: React.FC<{
       }`}
     >
       <header className="flex items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-xs min-w-0">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          {quest.iconSlug && quest.iconSlug !== 'orbit_default' && (
+            <HabitIconBadge slug={quest.iconSlug} size={34} />
+          )}
           <h3 className="font-title text-title-md text-on-surface truncate">{quest.title}</h3>
           {isFinished && (
             <span className="rounded-full bg-vitalidade-container px-2 py-0.5 font-label text-label-sm text-on-vitalidade-container">
@@ -414,11 +424,6 @@ export const HomeScreen: React.FC = () => {
   const pinnedGoal = rewards.find((r) => r.isPinned) ?? rewards[0];
   const coinsRemainingForGoal = pinnedGoal ? Math.max(0, pinnedGoal.costCoins - profile.coins) : 0;
 
-  const avatarSrc =
-    profile.avatar.gender === 'female'
-      ? CLAY_ASSETS.avatarHalfbodyFemale
-      : CLAY_ASSETS.avatarSamuel;
-
   return (
     <AppShell showBottomNav showFab>
       {/* Top Header */}
@@ -432,12 +437,8 @@ export const HomeScreen: React.FC = () => {
             className="flex items-center gap-gutter-md text-left group"
           >
             <div className="relative h-12 w-12 shrink-0 rounded-full bg-surface-container-high border border-intelecto/40 p-0.5 group-hover:border-intelecto transition-colors">
-              <img
-                src={avatarSrc}
-                alt={profile.displayName}
-                className="h-full w-full rounded-full object-cover"
-              />
-              <span className="absolute -bottom-1 -right-1.5 rounded-full bg-primary px-1.5 py-0.5 font-label text-label-sm text-on-primary tabular-nums border border-surface">
+              <AvatarRenderer config={profile.avatar} size="full" alt={profile.displayName} />
+              <span className="absolute -bottom-1 -right-1.5 z-50 rounded-full bg-primary px-1.5 py-0.5 font-label text-label-sm text-on-primary tabular-nums border border-surface">
                 {t('home.levelShort', { level: profile.level })}
               </span>
             </div>
@@ -589,51 +590,56 @@ export const HomeScreen: React.FC = () => {
                       habit.isCompletedToday ? 'border-vitalidade/30' : 'border-outline-variant'
                     }`}
                   >
-                    <div className="flex flex-col gap-gutter-sm flex-1 min-w-0">
-                      <h3
-                        className={`font-title text-title-md ${
-                          habit.isCompletedToday ? 'text-on-surface-variant line-through' : 'text-on-surface'
-                        }`}
-                      >
-                        {habit.title} —{' '}
-                        <span
-                          className={`tabular-nums ${
-                            habit.isCompletedToday ? 'text-vitalidade' : 'text-intelecto'
+                    <div className="flex items-center gap-gutter-md flex-1 min-w-0">
+                      {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
+                        <HabitIconBadge slug={habit.iconSlug} size={38} />
+                      )}
+                      <div className="flex flex-col gap-gutter-sm flex-1 min-w-0">
+                        <h3
+                          className={`font-title text-title-md ${
+                            habit.isCompletedToday ? 'text-on-surface-variant line-through' : 'text-on-surface'
                           }`}
                         >
-                          {habit.currentValue}/{habit.targetValue}
-                        </span>{' '}
-                        {habit.unit ?? ''}
-                      </h3>
+                          {habit.title} —{' '}
+                          <span
+                            className={`tabular-nums ${
+                              habit.isCompletedToday ? 'text-vitalidade' : 'text-intelecto'
+                            }`}
+                          >
+                            {habit.currentValue}/{habit.targetValue}
+                          </span>{' '}
+                          {habit.unit ?? ''}
+                        </h3>
 
-                      <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-[width] duration-state-change ${
-                            habit.isCompletedToday ? 'bg-vitalidade' : 'bg-intelecto'
-                          }`}
-                          style={{ width: `${ratioPct}%` }}
-                        />
-                      </div>
+                        <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-state-change ${
+                              habit.isCompletedToday ? 'bg-vitalidade' : 'bg-intelecto'
+                            }`}
+                            style={{ width: `${ratioPct}%` }}
+                          />
+                        </div>
 
-                      <div className="flex flex-wrap items-center gap-gutter-sm">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
-                        >
-                          {t(`attributes.${habit.attribute}`)}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
-                            habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
-                          }`}
-                        >
-                          +{habit.rewardCoins}
-                          <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
-                        </span>
-                        {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
-                          <span className="font-label text-label-sm text-error tabular-nums">
-                            -{habit.penaltyCoins}
+                        <div className="flex flex-wrap items-center gap-gutter-sm">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
+                          >
+                            {t(`attributes.${habit.attribute}`)}
                           </span>
-                        )}
+                          <span
+                            className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
+                              habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
+                            }`}
+                          >
+                            +{habit.rewardCoins}
+                            <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                          </span>
+                          {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
+                            <span className="font-label text-label-sm text-error tabular-nums">
+                              -{habit.penaltyCoins}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -742,6 +748,9 @@ export const HomeScreen: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                  {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
+                    <HabitIconBadge slug={habit.iconSlug} size={36} />
+                  )}
                 </article>
               );
             })}

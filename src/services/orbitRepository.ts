@@ -1,4 +1,6 @@
 import { supabase } from '../lib/supabase';
+import { normalizeAvatarConfig } from '../data/avatarLayers';
+import { DEFAULT_HABIT_ICON_SLUG } from './habitIcons';
 import {
   computeVoucherDaysLeft,
   getLocalDateKey,
@@ -10,7 +12,6 @@ import type {
   AttributeKey,
   AttributeStat,
   AvailableVoucher,
-  AvatarConfig,
   Difficulty,
   Habit,
   HabitStep,
@@ -39,14 +40,6 @@ const DEFAULT_ATTRIBUTES: Record<AttributeKey, AttributeStat> = {
   intellect: { key: 'intellect', level: 1, progressPercent: 0, xp: 0 },
   order: { key: 'order', level: 1, progressPercent: 0, xp: 0 },
   creation: { key: 'creation', level: 1, progressPercent: 0, xp: 0 },
-};
-
-const DEFAULT_AVATAR: AvatarConfig = {
-  gender: 'male',
-  skinTone: '#DCA77D',
-  hairColor: '#1F1F24',
-  beard: 'none',
-  accessory: 'none',
 };
 
 const DEFAULT_NOTIFS: NotificationPrefs = {
@@ -193,7 +186,7 @@ export async function fetchUserOrbitState(
     nextFreeShieldLevel: getNextFreeShieldLevel(level),
     lastRolloverDate: rawProfile?.last_rollover_date ?? todayKey,
     onboardingCompleted: Boolean(rawProfile?.onboarding_completed ?? false),
-    avatar: { ...DEFAULT_AVATAR, ...(rawProfile?.avatar_config ?? {}) },
+    avatar: normalizeAvatarConfig(rawProfile?.avatar_config),
     attributes: { ...DEFAULT_ATTRIBUTES, ...(rawProfile?.attribute_xp ?? {}) },
     connectedProviders: linkedProviders,
     notificationPrefs: { ...DEFAULT_NOTIFS, ...(rawProfile?.notification_prefs ?? {}) },
@@ -253,6 +246,7 @@ export async function fetchUserOrbitState(
     return {
       id: row.id,
       title: row.title,
+      iconSlug: row.icon_slug ?? DEFAULT_HABIT_ICON_SLUG,
       type: row.type,
       attribute: row.attribute as AttributeKey,
       completionMode: row.completion_mode,
@@ -388,7 +382,7 @@ export async function syncProfileToCloud(userId: string, profile: UserProfile): 
 
 export async function insertHabitInCloud(userId: string, habit: Habit): Promise<void> {
   if (!supabase) return;
-  const { error } = await supabase.from('habits').insert({
+  const basePayload = {
     id: habit.id,
     user_id: userId,
     title: habit.title,
@@ -404,7 +398,18 @@ export async function insertHabitInCloud(userId: string, habit: Habit): Promise<
     penalty_coins: habit.penaltyCoins,
     completion_bonus_coins: habit.completionBonusCoins ?? 0,
     completion_bonus_claimed: habit.completionBonusClaimed ?? false,
+  };
+
+  let { error } = await supabase.from('habits').insert({
+    ...basePayload,
+    icon_slug: habit.iconSlug ?? DEFAULT_HABIT_ICON_SLUG,
   });
+
+  // Graceful fallback if 003_habit_icons.sql migration hasn't added icon_slug yet
+  if (error && /icon_slug/i.test(error.message)) {
+    const retry = await supabase.from('habits').insert(basePayload);
+    error = retry.error;
+  }
 
   if (!error && habit.steps && habit.steps.length > 0) {
     await supabase.from('habit_steps').insert(

@@ -9,6 +9,7 @@ import {
   INITIAL_PROFILE,
   INITIAL_REWARDS,
 } from '../data/mockData';
+import { normalizeAvatarConfig } from '../data/avatarLayers';
 import {
   applyPermanentXp,
   evaluateDailyRollover,
@@ -76,7 +77,12 @@ function loadLocalDemoState(defaultLang: Language): PersistedOrbitState {
         const parsed = JSON.parse(raw) as Partial<PersistedOrbitState>;
         if (parsed.profile && Array.isArray(parsed.habits) && Array.isArray(parsed.rewards)) {
           return {
-            profile: { ...INITIAL_PROFILE, ...parsed.profile, language: defaultLang },
+            profile: {
+              ...INITIAL_PROFILE,
+              ...parsed.profile,
+              avatar: normalizeAvatarConfig(parsed.profile.avatar),
+              language: defaultLang,
+            },
             habits: parsed.habits,
             rewards: parsed.rewards,
             availableVouchers: parsed.availableVouchers ?? INITIAL_AVAILABLE_VOUCHERS,
@@ -859,7 +865,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ...prev.profile,
           displayName: displayName.trim() || prev.profile.displayName,
           age: Number.isFinite(age) && age >= 10 ? age : prev.profile.age,
-          avatar,
+          avatar: normalizeAvatarConfig(avatar),
           onboardingCompleted: true,
         };
         if (cloudUserId) {

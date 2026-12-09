@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS } from '../../assets/clay';
+import { AvatarRenderer } from '../avatar/AvatarRenderer';
 import { useOrbit } from '../../context/OrbitContext';
 import { ToastBanner } from '../ui/ToastBanner';
 import { GamificationModals } from '../modals/GamificationModals';
@@ -32,11 +33,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { profile, formatNumber } = useOrbit();
   const { canPromptInstall, promptInstall } = usePwaInstall();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-
-  const avatarSrc =
-    profile.avatar.gender === 'female'
-      ? CLAY_ASSETS.avatarHalfbodyFemale
-      : CLAY_ASSETS.avatarSamuel;
 
   return (
     <div className="min-h-dvh bg-surface text-on-surface flex">
@@ -209,12 +205,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             }`}
           >
             <div className="relative h-10 w-10 shrink-0 rounded-full border border-intelecto/40 p-0.5">
-              <img
-                src={avatarSrc}
-                alt={profile.displayName}
-                className="h-full w-full rounded-full object-cover"
-              />
-              <span className="absolute -bottom-1 -right-1 rounded-full bg-primary px-1 text-[10px] font-label font-semibold text-on-primary tabular-nums border border-surface">
+              <AvatarRenderer config={profile.avatar} size="full" alt={profile.displayName} />
+              <span className="absolute -bottom-1 -right-1 rounded-full bg-primary px-1 text-[10px] font-label font-semibold text-on-primary tabular-nums border border-surface z-50">
                 {profile.level}
               </span>
             </div>

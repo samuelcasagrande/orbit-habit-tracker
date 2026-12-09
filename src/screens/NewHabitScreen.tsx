@@ -1,8 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS } from '../assets/clay';
+import { HabitIconBadge } from '../components/habits/HabitIconBadge';
+import { HabitIconPickerModal } from '../components/habits/HabitIconPickerModal';
 import { useOrbit } from '../context/OrbitContext';
+import {
+  DEFAULT_HABIT_ICON_SLUG,
+  FALLBACK_HABIT_ICONS,
+  fetchHabitIcons,
+  findDefaultHabitIcon,
+  getSuggestedHabitIcons,
+  type HabitIcon,
+} from '../services/habitIcons';
 import { ATTRIBUTE_STYLES, classifyHabitAttribute } from '../utils/gamification';
 import type {
   AttributeKey,
@@ -32,9 +42,39 @@ export const NewHabitScreen: React.FC = () => {
   const { addHabit, showToast } = useOrbit();
 
   const [habitType, setHabitType] = useState<HabitType>('recurring');
-  const [title, setTitle] = useState('Beber água');
+  const [title, setTitle] = useState('');
   const [attribute, setAttribute] = useState<AttributeKey>('vitality');
   const [manualAttribute, setManualAttribute] = useState(false);
+
+  // Supabase-backed Habit Icons (strictly defaults to 'orbit_default' unless user picks one)
+  const [habitIcons, setHabitIcons] = useState<HabitIcon[]>(FALLBACK_HABIT_ICONS);
+  const [selectedIconSlug, setSelectedIconSlug] = useState<string>(DEFAULT_HABIT_ICON_SLUG);
+  const [iconModalOpen, setIconModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void fetchHabitIcons().then((list) => {
+      if (!active) return;
+      setHabitIcons(list);
+      const def = findDefaultHabitIcon(list);
+      setSelectedIconSlug((prev) => (prev === DEFAULT_HABIT_ICON_SLUG ? def.slug : prev));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const suggestedIcons = useMemo(() => {
+    const baseSuggestions = getSuggestedHabitIcons(title, habitIcons, 5);
+    // If user explicitly picked an icon from "Ver todos" that isn't in the top 5, keep it visible in the strip
+    if (!baseSuggestions.some((i) => i.slug === selectedIconSlug)) {
+      const picked = habitIcons.find((i) => i.slug === selectedIconSlug);
+      if (picked) {
+        return [picked, ...baseSuggestions.slice(0, 4)];
+      }
+    }
+    return baseSuggestions;
+  }, [title, habitIcons, selectedIconSlug]);
 
   // Recurring mode state
   const [recurringMode, setRecurringMode] = useState<RecurringMode>('counter');
@@ -72,11 +112,9 @@ export const NewHabitScreen: React.FC = () => {
   const handleSwitchType = (nextType: HabitType) => {
     setHabitType(nextType);
     if (nextType === 'epic') {
-      if (title === 'Beber água') setTitle('Curso de TypeScript');
       setRewardCoins(DIFFICULTY_PRESETS[difficulty].epicStepReward);
       setCompletionBonus(DIFFICULTY_PRESETS[difficulty].epicBonus);
     } else {
-      if (title === 'Curso de TypeScript') setTitle('Beber água');
       setRewardCoins(DIFFICULTY_PRESETS[difficulty].reward);
       setPenaltyCoins(DIFFICULTY_PRESETS[difficulty].penalty);
     }
@@ -113,6 +151,7 @@ export const NewHabitScreen: React.FC = () => {
     if (habitType === 'recurring') {
       addHabit({
         title: cleanTitle,
+        iconSlug: selectedIconSlug,
         type: 'recurring',
         attribute,
         completionMode: recurringMode,
@@ -157,6 +196,7 @@ export const NewHabitScreen: React.FC = () => {
 
       addHabit({
         title: cleanTitle,
+        iconSlug: selectedIconSlug,
         type: 'epic',
         attribute,
         completionMode: epicTemplate,
@@ -238,23 +278,72 @@ export const NewHabitScreen: React.FC = () => {
 
         {/* Main Form */}
         <main className="flex-1 px-page-margin pb-28 flex flex-col gap-gutter-xl">
-          {/* Habit / Quest Title */}
-          <section className="flex flex-col gap-gutter-xs">
-            <label htmlFor="habit-name-input" className="font-label text-label-sm text-on-surface-variant">
-              {habitType === 'epic' ? t('newHabit.epicNameLabel') : t('newHabit.nameLabel')}
-            </label>
-            <input
-              id="habit-name-input"
-              type="text"
-              value={title}
-              onChange={(e) => handleTitleChange(e.target.value)}
-              placeholder={
-                habitType === 'epic'
-                  ? t('newHabit.epicNamePlaceholder')
-                  : t('newHabit.namePlaceholder')
-              }
-              className="w-full rounded-md bg-surface-container border border-outline-variant px-gutter-lg py-3 font-title text-title-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
-            />
+          {/* Habit / Quest Title + Smart Icon Suggestion Strip */}
+          <section className="flex flex-col gap-gutter-sm">
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="habit-name-input" className="font-label text-label-sm text-on-surface-variant">
+                {habitType === 'epic' ? t('newHabit.epicNameLabel') : t('newHabit.nameLabel')}
+              </label>
+              <div className="flex items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  onClick={() => setIconModalOpen(true)}
+                  aria-label={t('habitIcons.chooseIcon')}
+                  className="shrink-0 rounded-md ring-2 ring-intelecto/40 hover:ring-intelecto transition-shadow"
+                >
+                  <HabitIconBadge slug={selectedIconSlug} icons={habitIcons} size={46} />
+                </button>
+                <input
+                  id="habit-name-input"
+                  type="text"
+                  value={title}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                  placeholder={
+                    habitType === 'epic'
+                      ? t('newHabit.epicNamePlaceholder')
+                      : t('newHabit.namePlaceholder')
+                  }
+                  className="flex-1 min-w-0 rounded-md bg-surface-container border border-outline-variant px-gutter-lg py-3 font-title text-title-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Compact Horizontal Strip of Top 4-5 Matching Icons + "Ver todos" Button */}
+            <div className="flex items-center justify-between gap-gutter-sm pt-1">
+              <div className="flex items-center gap-gutter-xs overflow-x-auto no-scrollbar py-0.5">
+                {suggestedIcons.map((icon) => {
+                  const isSelected = icon.slug === selectedIconSlug;
+                  return (
+                    <button
+                      key={icon.slug}
+                      type="button"
+                      onClick={() => setSelectedIconSlug(icon.slug)}
+                      title={icon.label}
+                      aria-label={icon.label}
+                      aria-pressed={isSelected}
+                      className={`shrink-0 rounded-md p-0.5 transition-all duration-state-change active:scale-95 ${
+                        isSelected
+                          ? 'ring-2 ring-intelecto bg-intelecto-container/40'
+                          : 'opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <HabitIconBadge slug={icon.slug} icons={habitIcons} size={38} />
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIconModalOpen(true)}
+                className="shrink-0 inline-flex items-center gap-1 rounded-full bg-surface-container-high border border-outline-variant px-3 py-1.5 font-label text-label-sm text-intelecto hover:border-intelecto/40 transition-colors"
+              >
+                <span>{t('habitIcons.seeAll')}</span>
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  grid_view
+                </span>
+              </button>
+            </div>
           </section>
 
           {/* RPG Attribute Selector (100% opacity active, 40% opacity inactive per PROJECT_SPEC.md) */}
@@ -772,6 +861,14 @@ export const NewHabitScreen: React.FC = () => {
           </button>
         </footer>
       </div>
+
+      <HabitIconPickerModal
+        open={iconModalOpen}
+        onClose={() => setIconModalOpen(false)}
+        icons={habitIcons}
+        selectedSlug={selectedIconSlug}
+        onSelect={(slug) => setSelectedIconSlug(slug)}
+      />
     </div>
   );
 };

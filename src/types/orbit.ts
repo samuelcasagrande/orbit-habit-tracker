@@ -22,12 +22,34 @@ export type RewardIconKey =
   | 'book'
   | 'suitcase';
 
+export type AvatarSkinTone = 'light' | 'medium' | 'tan' | 'brown' | 'deep';
+
+export type AvatarHairStyle =
+  | 'bald'
+  | 'short_fade'
+  | 'curly_top'
+  | 'wavy_medium'
+  | 'long_straight'
+  | 'ponytail'
+  | 'bob_cut';
+
+export type AvatarBeardStyle = 'none' | 'stubble' | 'short' | 'full' | 'goatee';
+
+export type AvatarAccessory =
+  | 'none'
+  | 'cap'
+  | 'glasses'
+  | 'sunglasses'
+  | 'beanie'
+  | 'headphones';
+
 export interface AvatarConfig {
   gender: 'male' | 'female';
-  skinTone: string;
+  skinTone: AvatarSkinTone;
+  hairStyle: AvatarHairStyle;
   hairColor: string;
-  beard: 'none' | 'stubble' | 'full';
-  accessory: 'none' | 'cap' | 'glasses';
+  beardStyle: AvatarBeardStyle;
+  accessory: AvatarAccessory;
 }
 
 export interface AttributeStat {
@@ -81,6 +103,7 @@ export interface HabitStep {
 export interface Habit {
   id: string;
   title: string;
+  iconSlug?: string;
   type: HabitType;
   attribute: AttributeKey;
   completionMode: RecurringMode | EpicTemplate;
