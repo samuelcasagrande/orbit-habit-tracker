@@ -8,6 +8,7 @@ import { CLAY_ASSETS, getRewardIconSrc } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
 import { getRewardCooldownStatus } from '../engine/gamificationEngine';
 import { RARITY_STYLES } from '../utils/gamification';
+import type { Reward } from '../types/orbit';
 
 export const StoreScreen: React.FC = () => {
   const { t } = useTranslation();
@@ -24,6 +25,22 @@ export const StoreScreen: React.FC = () => {
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingReward, setEditingReward] = useState<Reward | null>(null);
+
+  const openCreateSheet = () => {
+    setEditingReward(null);
+    setSheetOpen(true);
+  };
+
+  const openEditSheet = (reward: Reward) => {
+    setEditingReward(reward);
+    setSheetOpen(true);
+  };
+
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setEditingReward(null);
+  };
 
   const safeIndex = Math.min(activeIndex, Math.max(0, sortedRewards.length - 1));
   const pinnedGoal = sortedRewards.find((r) => r.isPinned) ?? sortedRewards[0];
@@ -157,7 +174,7 @@ export const StoreScreen: React.FC = () => {
             <div className="px-page-margin">
               <div className="rounded-xl bg-surface-container border border-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
                 <span className="material-symbols-outlined text-display-lg text-on-surface-variant">
-                  storefront
+                  redeem
                 </span>
                 <p className="font-body text-body-md text-on-surface-variant max-w-xs">
                   {t('store.emptyStore')}
@@ -204,9 +221,20 @@ export const StoreScreen: React.FC = () => {
                         : 'border-outline-variant opacity-70 scale-95 cursor-pointer'
                     }`}
                   >
-                    {/* Top Row: Rarity + Pin Button */}
+                    {/* Top Row: Edit Button + Rarity + Pin Button */}
                     <div className="w-full flex items-center justify-between">
-                      <div className="w-7" aria-hidden="true" />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditSheet(reward);
+                        }}
+                        aria-label={t('store.editReward')}
+                        title={t('store.editReward')}
+                        className="h-7 w-7 rounded-full bg-surface-container-high text-on-surface-variant hover:text-intelecto flex items-center justify-center transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-body-md">edit</span>
+                      </button>
                       <span
                         className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}
                       >
@@ -355,7 +383,7 @@ export const StoreScreen: React.FC = () => {
           <div className="px-page-margin pt-gutter-sm">
             <button
               type="button"
-              onClick={() => setSheetOpen(true)}
+              onClick={openCreateSheet}
               className="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container border border-outline-variant px-5 py-3 text-intelecto transition-colors duration-state-change hover:bg-surface-container-high"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -367,7 +395,7 @@ export const StoreScreen: React.FC = () => {
         </section>
       </main>
 
-      <NewRewardSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      <NewRewardSheet open={sheetOpen} rewardToEdit={editingReward} onClose={closeSheet} />
     </AppShell>
   );
 };

@@ -1,24 +1,31 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS, REWARD_CLAY_ICONS } from '../../assets/clay';
 import { useOrbit } from '../../context/OrbitContext';
 import { getAutoRarity, RARITY_STYLES } from '../../utils/gamification';
-import type { Rarity, RewardIconKey } from '../../types/orbit';
+import type { Rarity, Reward, RewardIconKey } from '../../types/orbit';
 
 interface NewRewardSheetProps {
   open: boolean;
+  rewardToEdit?: Reward | null;
   onClose: () => void;
 }
 
 const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 
-export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose }) => {
+export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
+  open,
+  rewardToEdit = null,
+  onClose,
+}) => {
   const { t } = useTranslation();
-  const { addReward, formatNumber, showToast } = useOrbit();
+  const { addReward, updateReward, deleteReward, showToast } = useOrbit();
+
+  const isEditing = Boolean(rewardToEdit);
 
   const [iconKey, setIconKey] = useState<RewardIconKey>('milkshake');
-  const [title, setTitle] = useState('Milkshake Especial');
+  const [title, setTitle] = useState('');
   const [cost, setCost] = useState(250);
   const [manualRarity, setManualRarity] = useState<Rarity | null>(null);
   const [isPinned, setIsPinned] = useState(false);
@@ -26,13 +33,50 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose })
   const [isRecurring, setIsRecurring] = useState(true);
   const [weeklyLimit, setWeeklyLimit] = useState<number | null>(2);
   const [voucherExpiryDays, setVoucherExpiryDays] = useState(15);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setConfirmDelete(false);
+    setRulesExpanded(false);
+    if (rewardToEdit) {
+      setIconKey(rewardToEdit.iconKey);
+      setTitle(rewardToEdit.title);
+      setCost(rewardToEdit.costCoins);
+      const autoRarity = getAutoRarity(rewardToEdit.costCoins);
+      setManualRarity(rewardToEdit.rarity !== autoRarity ? rewardToEdit.rarity : null);
+      setIsPinned(rewardToEdit.isPinned);
+      setIsRecurring(rewardToEdit.isRecurring);
+      setWeeklyLimit(rewardToEdit.weeklyLimit);
+      setVoucherExpiryDays(rewardToEdit.voucherExpiryDays);
+    } else {
+      setIconKey('milkshake');
+      setTitle('');
+      setCost(250);
+      setManualRarity(null);
+      setIsPinned(false);
+      setIsRecurring(true);
+      setWeeklyLimit(2);
+      setVoucherExpiryDays(15);
+    }
+  }, [open, rewardToEdit]);
 
   const rarity: Rarity = manualRarity ?? getAutoRarity(cost);
   const rarityStyle = RARITY_STYLES[rarity];
 
   const handleCostChange = (delta: number) => {
-    setCost((c) => Math.max(50, c + delta));
+    setCost((c) => Math.max(10, c + delta));
     setManualRarity(null); // Re-sync automatic rarity when adjusting cost
+  };
+
+  const handleCostInput = (raw: string) => {
+    const parsed = parseInt(raw.replace(/\D/g, ''), 10);
+    if (Number.isNaN(parsed)) {
+      setCost(10);
+    } else {
+      setCost(Math.min(999999, Math.max(1, parsed)));
+    }
+    setManualRarity(null);
   };
 
   const handleCycleRarity = () => {
@@ -41,19 +85,35 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose })
   };
 
   const handleSave = () => {
-    const cleanTitle = title.trim() || 'Nova Recompensa';
-    addReward({
+    const cleanTitle = title.trim() || t('newReward.defaultTitle');
+    const safeCost = Math.max(10, Math.round(cost));
+    const payload = {
       title: cleanTitle,
       iconKey,
-      costCoins: cost,
+      costCoins: safeCost,
       rarity,
       isPinned,
       isRecurring,
       weeklyLimit: isRecurring ? weeklyLimit : null,
       voucherExpiryDays,
-    });
-    showToast(t('newReward.createdToast', { title: cleanTitle }));
+    };
+
+    if (rewardToEdit) {
+      updateReward(rewardToEdit.id, payload);
+      showToast(t('newReward.updatedToast', { title: cleanTitle }));
+    } else {
+      addReward(payload);
+      showToast(t('newReward.createdToast', { title: cleanTitle }));
+    }
     setManualRarity(null);
+    onClose();
+  };
+
+  const handleDelete = () => {
+    if (!rewardToEdit) return;
+    deleteReward(rewardToEdit.id);
+    showToast(t('newReward.deletedToast', { title: rewardToEdit.title }));
+    setConfirmDelete(false);
     onClose();
   };
 
@@ -78,7 +138,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose })
             transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
             role="dialog"
             aria-modal="true"
-            aria-label={t('newReward.title')}
+            aria-label={isEditing ? t('newReward.editTitle') : t('newReward.title')}
             className="relative z-10 w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-xl bg-surface-container border-t border-outline-variant overflow-hidden"
           >
             {/* Handle + Header */}
@@ -86,7 +146,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose })
               <div className="mx-auto h-1 w-10 rounded-full bg-outline" aria-hidden="true" />
               <div className="flex items-center justify-between gap-gutter-md">
                 <h2 className="font-headline text-headline-md text-on-surface">
-                  {t('newReward.title')}
+                  {isEditing ? t('newReward.editTitle') : t('newReward.title')}
                 </h2>
                 <button
                   type="button"
@@ -176,10 +236,20 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose })
                     <span className="material-symbols-outlined text-title-md">remove</span>
                   </button>
 
-                  <span className="inline-flex items-center gap-gutter-sm font-headline text-headline-lg text-moeda tabular-nums">
-                    {formatNumber(cost)}
+                  <label className="inline-flex items-center gap-gutter-sm">
+                    <span className="sr-only">{t('newReward.costLabel')}</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={999999}
+                      step={10}
+                      value={cost}
+                      onChange={(e) => handleCostInput(e.target.value)}
+                      onBlur={() => setCost((c) => Math.max(10, c))}
+                      className="w-28 rounded-md bg-surface-container border border-outline-variant px-2 py-1 text-center font-headline text-headline-lg text-moeda tabular-nums focus:border-intelecto focus:ring-1 focus:ring-intelecto focus:outline-none"
+                    />
                     <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-7 w-7 shrink-0" />
-                  </span>
+                  </label>
 
                   <button
                     type="button"
@@ -298,13 +368,57 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({ open, onClose })
 
             {/* Fixed Bottom Primary CTA */}
             <footer className="bg-surface-container border-t border-outline-variant px-page-margin py-gutter-lg shrink-0">
-              <button
-                type="button"
-                onClick={handleSave}
-                className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99]"
-              >
-                <span className="font-label text-label-lg">{t('newReward.saveReward')}</span>
-              </button>
+              {isEditing && confirmDelete ? (
+                <div className="flex flex-col gap-gutter-sm">
+                  <p className="font-body text-body-sm text-on-surface text-center">
+                    {t('newReward.confirmDelete', { title: rewardToEdit?.title })}
+                  </p>
+                  <div className="flex items-center gap-gutter-sm">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="flex-1 inline-flex items-center justify-center rounded-full bg-surface-container-high border border-outline-variant px-4 py-3 font-label text-label-lg text-on-surface hover:bg-surface-container transition-colors"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDelete}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-error px-4 py-3 font-label text-label-lg text-on-error hover:opacity-90 active:scale-[0.99] transition-all"
+                    >
+                      <span className="material-symbols-outlined text-title-md">delete</span>
+                      <span>{t('newReward.deleteReward')}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : isEditing ? (
+                <div className="flex items-center gap-gutter-sm">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    aria-label={t('newReward.deleteReward')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface-container-high border border-error/45 px-4 py-3.5 text-error hover:bg-error-container/40 transition-colors active:scale-[0.98]"
+                  >
+                    <span className="material-symbols-outlined text-title-md">delete</span>
+                    <span className="font-label text-label-lg">{t('newReward.deleteReward')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    className="flex-1 inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99]"
+                  >
+                    <span className="font-label text-label-lg">{t('newReward.updateReward')}</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99]"
+                >
+                  <span className="font-label text-label-lg">{t('newReward.saveReward')}</span>
+                </button>
+              )}
             </footer>
           </motion.div>
         </div>

@@ -28,6 +28,7 @@ import type {
 export interface HydratedOrbitData {
   profile: UserProfile;
   habits: Habit[];
+  rolloverHabits?: Habit[];
   rewards: Reward[];
   availableVouchers: AvailableVoucher[];
   historyVouchers: HistoryVoucher[];
@@ -207,11 +208,19 @@ export async function fetchUserOrbitState(
 
   const allLogs = logsRes.data ?? [];
   const todayLogsByHabit = new Map<string, { progress_value: number; is_completed: boolean }>();
+  const rolloverLogsByHabit = new Map<string, { progress_value: number; is_completed: boolean }>();
   const totalHoursByHabit = new Map<string, number>();
+  const needsRollover = Boolean(profile.lastRolloverDate && profile.lastRolloverDate < todayKey);
 
   for (const log of allLogs) {
     if (log.log_date === todayKey) {
       todayLogsByHabit.set(log.habit_id, {
+        progress_value: Number(log.progress_value ?? 0),
+        is_completed: Boolean(log.is_completed),
+      });
+    }
+    if (needsRollover && log.log_date === profile.lastRolloverDate) {
+      rolloverLogsByHabit.set(log.habit_id, {
         progress_value: Number(log.progress_value ?? 0),
         is_completed: Boolean(log.is_completed),
       });
@@ -222,10 +231,15 @@ export async function fetchUserOrbitState(
     );
   }
 
-  const habits: Habit[] = (habitsRes.data ?? []).map((row) => {
+  const rawHabits = habitsRes.data ?? [];
+
+  const mapHabitRow = (
+    row: (typeof rawHabits)[number],
+    logsMap: Map<string, { progress_value: number; is_completed: boolean }>
+  ): Habit => {
     const isEpic = row.type === 'epic';
     const steps = stepsByHabit.get(row.id) ?? [];
-    const todayLog = todayLogsByHabit.get(row.id);
+    const dayLog = logsMap.get(row.id);
 
     let currentValue = 0;
     let isCompletedToday = false;
@@ -239,8 +253,8 @@ export async function fetchUserOrbitState(
         isCompletedToday = steps.length > 0 && currentValue === steps.length;
       }
     } else {
-      currentValue = todayLog?.progress_value ?? 0;
-      isCompletedToday = todayLog?.is_completed ?? false;
+      currentValue = dayLog?.progress_value ?? 0;
+      isCompletedToday = dayLog?.is_completed ?? false;
     }
 
     return {
@@ -264,7 +278,22 @@ export async function fetchUserOrbitState(
       xpAwardedToday: isCompletedToday,
       steps: isEpic && row.completion_mode !== 'hours' ? steps : undefined,
     };
-  });
+  };
+
+  const habits: Habit[] = rawHabits.map((row) => mapHabitRow(row, todayLogsByHabit));
+
+  // Snapshot of habits as of `profile.lastRolloverDate` so automatic rollover evaluates
+  // the actual logs from that day instead of today's empty logs.
+  const rolloverHabits: Habit[] | undefined = needsRollover
+    ? rawHabits
+        .filter((row) => {
+          if (!row.created_at) return true;
+          const createdDate = new Date(row.created_at);
+          if (Number.isNaN(createdDate.getTime())) return true;
+          return getLocalDateKey(createdDate) <= profile.lastRolloverDate;
+        })
+        .map((row) => mapHabitRow(row, rolloverLogsByHabit))
+    : undefined;
 
   // Reconstruct vouchers & reward purchase timestamps
   const rawVouchers = vouchersRes.data ?? [];
@@ -348,6 +377,7 @@ export async function fetchUserOrbitState(
   return {
     profile,
     habits,
+    rolloverHabits,
     rewards,
     availableVouchers,
     historyVouchers,
@@ -559,6 +589,40 @@ export async function insertRewardInCloud(userId: string, reward: Reward): Promi
     weekly_limit: reward.weeklyLimit,
     voucher_expiry_days: reward.voucherExpiryDays,
   });
+}
+
+export async function updateRewardInCloud(userId: string, reward: Reward): Promise<void> {
+  if (!supabase) return;
+  if (reward.isPinned) {
+    await supabase
+      .from('rewards')
+      .update({ is_pinned: false })
+      .eq('user_id', userId)
+      .neq('id', reward.id);
+  }
+  await supabase
+    .from('rewards')
+    .update({
+      title: reward.title,
+      icon_key: reward.iconKey,
+      cost_coins: reward.costCoins,
+      rarity: reward.rarity,
+      is_pinned: reward.isPinned,
+      is_recurring: reward.isRecurring,
+      weekly_limit: reward.weeklyLimit,
+      voucher_expiry_days: reward.voucherExpiryDays,
+    })
+    .eq('id', reward.id)
+    .eq('user_id', userId);
+}
+
+export async function archiveRewardInCloud(userId: string, rewardId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase
+    .from('rewards')
+    .update({ is_active: false, is_pinned: false })
+    .eq('id', rewardId)
+    .eq('user_id', userId);
 }
 
 export async function pinRewardInCloud(userId: string, rewardId: string): Promise<void> {

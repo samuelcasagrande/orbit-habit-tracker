@@ -17,10 +17,12 @@ import {
   getLocalDateKey,
   getOrbitWeekdayIndex,
   getRewardCooldownStatus,
+  parseLocalDateKey,
 } from '../engine/gamificationEngine';
 import { useAuth } from './AuthContext';
 import {
   archiveHabitInCloud,
+  archiveRewardInCloud,
   fetchUserOrbitState,
   insertHabitInCloud,
   insertLedgerEntriesInCloud,
@@ -31,6 +33,7 @@ import {
   syncProfileToCloud,
   updateEpicStepInCloud,
   updateHabitInCloud,
+  updateRewardInCloud,
   upsertHabitLogInCloud,
 } from '../services/orbitRepository';
 import type {
@@ -150,6 +153,8 @@ interface OrbitContextValue {
   updateHabit: (habitId: string, updates: Omit<Habit, 'id'>) => void;
   deleteHabit: (habitId: string) => void;
   addReward: (reward: Omit<Reward, 'id'>) => void;
+  updateReward: (rewardId: string, updates: Omit<Reward, 'id' | 'purchaseTimestamps'>) => void;
+  deleteReward: (rewardId: string) => void;
   pinReward: (rewardId: string) => void;
   purchaseReward: (rewardId: string) => { ok: boolean; reason?: string };
   redeemVoucher: (voucherId: string) => void;
@@ -203,21 +208,22 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Evaluate automatic Daily Rollover if last_rollover_date < today
         const todayKey = getLocalDateKey();
         if (hydrated.profile.lastRolloverDate && hydrated.profile.lastRolloverDate < todayKey) {
-          const yesterday = new Date();
-          yesterday.setDate(yesterday.getDate() - 1);
+          const evaluatedDate = parseLocalDateKey(hydrated.profile.lastRolloverDate);
           const rolled = evaluateDailyRollover({
             profile: hydrated.profile,
-            habits: hydrated.habits,
+            habits: hydrated.rolloverHabits ?? hydrated.habits,
             evaluatedDateKey: hydrated.profile.lastRolloverDate,
-            evaluatedWeekdayIndex: getOrbitWeekdayIndex(yesterday),
+            evaluatedWeekdayIndex: getOrbitWeekdayIndex(evaluatedDate),
             newDateKey: todayKey,
           });
           setState({
             ...hydrated,
             profile: rolled.profile,
-            habits: rolled.habits,
+            // Preserve today's freshly hydrated habits (0 for unstarted recurring habits,
+            // or any progress already synced today from another device)
+            habits: hydrated.habits,
             ledger: [...rolled.newLedgerEntries, ...hydrated.ledger],
-            heatmapCells: [...hydrated.heatmapCells.slice(1), rolled.heatmapLevel],
+            heatmapCells: hydrated.heatmapCells,
           });
           setRolloverSummary(rolled.summary);
           void syncProfileToCloud(cloudUserId, rolled.profile);
@@ -250,13 +256,12 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (isCloudMode) return;
     const todayKey = getLocalDateKey();
     if (state.profile.lastRolloverDate && state.profile.lastRolloverDate < todayKey) {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
+      const evaluatedDate = parseLocalDateKey(state.profile.lastRolloverDate);
       const result = evaluateDailyRollover({
         profile: state.profile,
         habits: state.habits,
         evaluatedDateKey: state.profile.lastRolloverDate,
-        evaluatedWeekdayIndex: getOrbitWeekdayIndex(yesterday),
+        evaluatedWeekdayIndex: getOrbitWeekdayIndex(evaluatedDate),
         newDateKey: todayKey,
       });
 
@@ -803,6 +808,51 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [cloudUserId]
   );
 
+  const updateReward = useCallback(
+    (rewardId: string, updates: Omit<Reward, 'id' | 'purchaseTimestamps'>) => {
+      setState((prev) => {
+        const existing = prev.rewards.find((r) => r.id === rewardId);
+        if (!existing) return prev;
+
+        const merged: Reward = {
+          ...existing,
+          ...updates,
+          id: rewardId,
+          purchaseTimestamps: existing.purchaseTimestamps ?? [],
+        };
+
+        const normalized = prev.rewards.map((r) => {
+          if (r.id === rewardId) return merged;
+          return updates.isPinned ? { ...r, isPinned: false } : r;
+        });
+
+        const sorted = normalized.sort(
+          (a, b) => a.costCoins - b.costCoins || a.title.localeCompare(b.title)
+        );
+
+        if (cloudUserId) {
+          void updateRewardInCloud(cloudUserId, merged);
+        }
+
+        return { ...prev, rewards: sorted };
+      });
+    },
+    [cloudUserId]
+  );
+
+  const deleteReward = useCallback(
+    (rewardId: string) => {
+      setState((prev) => ({
+        ...prev,
+        rewards: prev.rewards.filter((r) => r.id !== rewardId),
+      }));
+      if (cloudUserId) {
+        void archiveRewardInCloud(cloudUserId, rewardId);
+      }
+    },
+    [cloudUserId]
+  );
+
   const pinReward = useCallback(
     (rewardId: string) => {
       setState((prev) => ({
@@ -1084,6 +1134,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updateHabit,
       deleteHabit,
       addReward,
+      updateReward,
+      deleteReward,
       pinReward,
       purchaseReward,
       redeemVoucher,
@@ -1116,6 +1168,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updateHabit,
       deleteHabit,
       addReward,
+      updateReward,
+      deleteReward,
       pinReward,
       purchaseReward,
       redeemVoucher,

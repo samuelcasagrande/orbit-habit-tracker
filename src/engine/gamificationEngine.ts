@@ -20,6 +20,26 @@ export function getLocalDateKey(date: Date = new Date()): string {
 }
 
 /**
+ * Parses a YYYY-MM-DD calendar date key into a local Date at midnight.
+ */
+export function parseLocalDateKey(dateKey: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  if (!match) return new Date();
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+function makeUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/**
  * Converts JS Date.getDay() (0=Sun..6=Sat) to Orbit's weekday index (0=Mon..6=Sun).
  */
 export function getOrbitWeekdayIndex(date: Date = new Date()): number {
@@ -221,7 +241,7 @@ export function evaluateDailyRollover(params: {
     };
 
     const ledgerEntry: LedgerEntry = {
-      id: `l-perfect-${Date.now()}`,
+      id: makeUuid(),
       label: `Bônus de Dia Perfeito (+${bonusPercent}%)`,
       timestampLabel,
       amount: bonusCoins,
@@ -257,7 +277,7 @@ export function evaluateDailyRollover(params: {
     };
 
     const ledgerEntry: LedgerEntry = {
-      id: `l-shield-${Date.now()}`,
+      id: makeUuid(),
       label: `Escudo de Ofensiva usado (${missedHabits.length} pendente${missedHabits.length > 1 ? 's' : ''})`,
       timestampLabel,
       amount: 0,
@@ -299,8 +319,8 @@ export function evaluateDailyRollover(params: {
 
   const penaltyEntries: LedgerEntry[] = missedHabits
     .filter((h) => h.penaltyCoins > 0)
-    .map((h, idx) => ({
-      id: `l-pen-${Date.now()}-${idx}`,
+    .map((h) => ({
+      id: makeUuid(),
       label: `${h.title} (sem escudo)`,
       timestampLabel,
       amount: -h.penaltyCoins,

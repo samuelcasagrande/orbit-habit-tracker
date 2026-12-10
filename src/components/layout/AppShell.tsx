@@ -18,7 +18,7 @@ interface AppShellProps {
 
 const PRIMARY_TABS = [
   { to: '/', key: 'today', icon: 'today' },
-  { to: '/loja', key: 'store', icon: 'storefront' },
+  { to: '/loja', key: 'store', icon: 'redeem' },
   { to: '/vales', key: 'vouchers', icon: 'confirmation_number' },
   { to: '/perfil', key: 'profile', icon: 'person' },
 ] as const;
