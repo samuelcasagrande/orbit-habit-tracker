@@ -77,6 +77,31 @@ export interface HabitStep {
   xpAwarded?: boolean;
 }
 
+export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
+
+export type MonthlyRuleMode = 'weekday_ordinal' | 'day_of_month';
+
+export type WeekdayOrdinal = 1 | 2 | 3 | 4 | -1;
+
+export type CustomRecurrenceUnit = 'day' | 'week' | 'month';
+
+export interface HabitSchedule {
+  frequency: RecurrenceFrequency;
+  dueDate: string | null; // YYYY-MM-DD (one-time date or primary anchor)
+  startDate: string | null; // YYYY-MM-DD (optional start of validity window)
+  endDate: string | null; // YYYY-MM-DD (optional end of validity window)
+  dueTime: string | null; // HH:mm (24h)
+  weekdays: number[]; // 0 = Mon .. 6 = Sun
+  monthlyMode?: MonthlyRuleMode;
+  monthlyOrdinal?: WeekdayOrdinal; // 1..4 or -1 (last)
+  monthlyWeekday?: number | 'workday'; // 0..6 (Mon..Sun) or 'workday'
+  monthlyDay?: number | 'last'; // 1..28 or 'last'
+  yearlyMonth?: number; // 1..12
+  yearlyDay?: number; // 1..31
+  customInterval?: number; // N >= 1
+  customUnit?: CustomRecurrenceUnit; // 'day' | 'week' | 'month'
+}
+
 export interface Habit {
   id: string;
   title: string;
@@ -87,8 +112,10 @@ export interface Habit {
   targetValue: number;
   currentValue: number;
   unit?: string;
-  recurrenceDays: number[]; // 0 = Mon .. 6 = Sun
+  recurrenceDays: number[]; // 0 = Mon .. 6 = Sun (kept in sync for backwards compatibility)
   reminderTime?: string;
+  schedule?: HabitSchedule;
+  completedOnceAt?: string | null; // YYYY-MM-DD when a one-time task was completed
   difficulty: Difficulty;
   rewardCoins: number;
   penaltyCoins: number;

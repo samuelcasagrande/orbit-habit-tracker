@@ -269,6 +269,8 @@ export async function fetchUserOrbitState(
       unit: row.unit ?? undefined,
       recurrenceDays: Array.isArray(row.recurrence_days) ? row.recurrence_days : [],
       reminderTime: row.reminder_time ? String(row.reminder_time).slice(0, 5) : undefined,
+      schedule: row.schedule_config ?? undefined,
+      completedOnceAt: row.completed_once_at ?? null,
       difficulty: (row.difficulty ?? 'medium') as Difficulty,
       rewardCoins: Number(row.reward_coins ?? 10),
       penaltyCoins: Number(row.penalty_coins ?? 0),
@@ -433,11 +435,18 @@ export async function insertHabitInCloud(userId: string, habit: Habit): Promise<
   let { error } = await supabase.from('habits').insert({
     ...basePayload,
     icon_slug: habit.iconSlug ?? DEFAULT_HABIT_ICON_SLUG,
+    schedule_config: habit.schedule ?? null,
+    completed_once_at: habit.completedOnceAt ?? null,
   });
 
-  // Graceful fallback if 003_habit_icons.sql migration hasn't added icon_slug yet
-  if (error && /icon_slug/i.test(error.message)) {
-    const retry = await supabase.from('habits').insert(basePayload);
+  // Graceful fallback if 003/005 migrations haven't added optional columns yet
+  if (error && /icon_slug|schedule_config|completed_once_at/i.test(error.message)) {
+    const retry = await supabase.from('habits').insert({
+      ...basePayload,
+      ...(/icon_slug/i.test(error.message)
+        ? {}
+        : { icon_slug: habit.iconSlug ?? DEFAULT_HABIT_ICON_SLUG }),
+    });
     error = retry.error;
   }
 
@@ -479,14 +488,21 @@ export async function updateHabitInCloud(userId: string, habit: Habit): Promise<
     .update({
       ...basePayload,
       icon_slug: habit.iconSlug ?? DEFAULT_HABIT_ICON_SLUG,
+      schedule_config: habit.schedule ?? null,
+      completed_once_at: habit.completedOnceAt ?? null,
     })
     .eq('id', habit.id)
     .eq('user_id', userId);
 
-  if (error && /icon_slug/i.test(error.message)) {
+  if (error && /icon_slug|schedule_config|completed_once_at/i.test(error.message)) {
     const retry = await supabase
       .from('habits')
-      .update(basePayload)
+      .update({
+        ...basePayload,
+        ...(/icon_slug/i.test(error.message)
+          ? {}
+          : { icon_slug: habit.iconSlug ?? DEFAULT_HABIT_ICON_SLUG }),
+      })
       .eq('id', habit.id)
       .eq('user_id', userId);
     error = retry.error;
@@ -514,6 +530,19 @@ export async function updateHabitInCloud(userId: string, habit: Habit): Promise<
       );
     }
   }
+}
+
+export async function updateHabitCompletedOnceInCloud(
+  userId: string,
+  habitId: string,
+  completedOnceAt: string | null
+): Promise<void> {
+  if (!supabase) return;
+  await supabase
+    .from('habits')
+    .update({ completed_once_at: completedOnceAt })
+    .eq('id', habitId)
+    .eq('user_id', userId);
 }
 
 export async function archiveHabitInCloud(userId: string, habitId: string): Promise<void> {

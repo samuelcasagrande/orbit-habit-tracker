@@ -32,6 +32,7 @@ import {
   pinRewardInCloud,
   syncProfileToCloud,
   updateEpicStepInCloud,
+  updateHabitCompletedOnceInCloud,
   updateHabitInCloud,
   updateRewardInCloud,
   upsertHabitLogInCloud,
@@ -365,6 +366,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const shouldAwardXp = nextDone && !target.xpAwardedToday;
         const xpGain = shouldAwardXp ? getHabitXpForDifficulty(target.difficulty) : 0;
         const nextVal = nextDone ? target.targetValue : 0;
+        const isOneTime = target.schedule?.frequency === 'none';
+        const nextCompletedOnceAt = isOneTime ? (nextDone ? getLocalDateKey() : null) : target.completedOnceAt;
 
         const updatedHabits = prev.habits.map((h) =>
           h.id === habitId
@@ -373,6 +376,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 isCompletedToday: nextDone,
                 currentValue: nextVal,
                 xpAwardedToday: h.xpAwardedToday || nextDone,
+                completedOnceAt: nextCompletedOnceAt,
               }
             : h
         );
@@ -390,6 +394,9 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (cloudUserId) {
           void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, nextDone);
+          if (isOneTime) {
+            void updateHabitCompletedOnceInCloud(cloudUserId, habitId, nextCompletedOnceAt ?? null);
+          }
           void syncProfileToCloud(cloudUserId, nextState.profile);
           if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
         }
@@ -410,6 +417,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const nowDone = nextVal >= target.targetValue;
         const justCompleted = !target.isCompletedToday && nowDone;
         const shouldAwardXp = justCompleted && !target.xpAwardedToday;
+        const isOneTime = target.schedule?.frequency === 'none';
+        const nextCompletedOnceAt = isOneTime && nowDone ? getLocalDateKey() : target.completedOnceAt;
 
         const updatedHabits = prev.habits.map((h) =>
           h.id === habitId
@@ -418,6 +427,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 currentValue: nextVal,
                 isCompletedToday: nowDone,
                 xpAwardedToday: h.xpAwardedToday || justCompleted,
+                completedOnceAt: nextCompletedOnceAt,
               }
             : h
         );
@@ -440,6 +450,9 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (cloudUserId) {
           void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, true);
+          if (isOneTime) {
+            void updateHabitCompletedOnceInCloud(cloudUserId, habitId, nextCompletedOnceAt ?? null);
+          }
           void syncProfileToCloud(cloudUserId, nextState.profile);
           if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
         }
@@ -459,6 +472,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const wasCompleted = target.isCompletedToday;
         const nextVal = Math.max(0, target.currentValue - 1);
         const stillCompleted = nextVal >= target.targetValue;
+        const isOneTime = target.schedule?.frequency === 'none';
+        const nextCompletedOnceAt = isOneTime && !stillCompleted ? null : target.completedOnceAt;
 
         const updatedHabits = prev.habits.map((h) =>
           h.id === habitId
@@ -466,6 +481,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 ...h,
                 currentValue: nextVal,
                 isCompletedToday: stillCompleted,
+                completedOnceAt: nextCompletedOnceAt,
               }
             : h
         );
@@ -483,6 +499,9 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           );
           if (cloudUserId) {
             void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, false);
+            if (isOneTime) {
+              void updateHabitCompletedOnceInCloud(cloudUserId, habitId, null);
+            }
             void syncProfileToCloud(cloudUserId, nextState.profile);
             if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
           }
@@ -512,6 +531,8 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!target || target.isCompletedToday) return prev;
 
         const shouldAwardXp = !target.xpAwardedToday;
+        const isOneTime = target.schedule?.frequency === 'none';
+        const nextCompletedOnceAt = isOneTime ? getLocalDateKey() : target.completedOnceAt;
         const updatedHabits = prev.habits.map((h) =>
           h.id === habitId
             ? {
@@ -520,6 +541,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 timerElapsedSeconds: h.targetValue * 60,
                 isCompletedToday: true,
                 xpAwardedToday: true,
+                completedOnceAt: nextCompletedOnceAt,
               }
             : h
         );
@@ -537,6 +559,9 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (cloudUserId) {
           void upsertHabitLogInCloud(cloudUserId, habitId, target.targetValue, true);
+          if (isOneTime) {
+            void updateHabitCompletedOnceInCloud(cloudUserId, habitId, nextCompletedOnceAt ?? null);
+          }
           void syncProfileToCloud(cloudUserId, nextState.profile);
           if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
         }
@@ -750,12 +775,17 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               ? existing.isCompletedToday
               : nextCurrentValue >= updates.targetValue;
 
+        const rescheduledOneTime =
+          updates.schedule?.frequency === 'none' &&
+          updates.schedule?.dueDate !== existing.schedule?.dueDate;
+
         const mergedHabit: Habit = {
           ...existing,
           ...updates,
           id: habitId,
           currentValue: nextCurrentValue,
           isCompletedToday: nextIsCompleted,
+          completedOnceAt: rescheduledOneTime ? null : existing.completedOnceAt,
           steps: updates.type === 'epic' && updates.completionMode !== 'hours' ? nextSteps : undefined,
         };
 

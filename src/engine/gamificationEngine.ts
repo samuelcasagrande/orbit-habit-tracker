@@ -8,6 +8,7 @@ import type {
   RolloverSummary,
   UserProfile,
 } from '../types/orbit';
+import { isHabitScheduledOnDate } from './scheduleEngine';
 
 /**
  * Local calendar date key (YYYY-MM-DD) in the user's browser timezone.
@@ -178,11 +179,13 @@ export function evaluateDailyRollover(params: {
 
   const recurringHabits = habits.filter((h) => h.type === 'recurring');
   const scheduledHabits =
-    evaluatedWeekdayIndex !== undefined
-      ? recurringHabits.filter(
-          (h) => h.recurrenceDays.length === 0 || h.recurrenceDays.includes(evaluatedWeekdayIndex)
-        )
-      : recurringHabits;
+    evaluatedDateKey && /^\d{4}-\d{2}-\d{2}$/.test(evaluatedDateKey)
+      ? recurringHabits.filter((h) => isHabitScheduledOnDate(h, evaluatedDateKey))
+      : evaluatedWeekdayIndex !== undefined
+        ? recurringHabits.filter(
+            (h) => h.recurrenceDays.length === 0 || h.recurrenceDays.includes(evaluatedWeekdayIndex)
+          )
+        : recurringHabits;
 
   const completedHabits = scheduledHabits.filter((h) => h.isCompletedToday);
   const missedHabits = scheduledHabits.filter((h) => !h.isCompletedToday);

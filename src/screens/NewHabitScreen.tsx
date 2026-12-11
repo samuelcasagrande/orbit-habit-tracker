@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS } from '../assets/clay';
 import { HabitIconBadge } from '../components/habits/HabitIconBadge';
 import { HabitIconPickerModal } from '../components/habits/HabitIconPickerModal';
+import { SchedulePicker } from '../components/habits/SchedulePicker';
 import { useOrbit } from '../context/OrbitContext';
+import { createDefaultSchedule, validateHabitSchedule } from '../engine/scheduleEngine';
 import {
   DEFAULT_HABIT_ICON_SLUG,
   FALLBACK_HABIT_ICONS,
@@ -19,11 +21,10 @@ import type {
   Difficulty,
   EpicTemplate,
   Habit,
+  HabitSchedule,
   HabitType,
   RecurringMode,
 } from '../types/orbit';
-
-const WEEKDAYS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
 
 const DIFFICULTY_PRESETS: Record<
   Difficulty,
@@ -102,12 +103,8 @@ export const NewHabitScreen: React.FC = () => {
   const [timerMinutes, setTimerMinutes] = useState(
     editingHabit && editingHabit.completionMode === 'timer' ? editingHabit.targetValue : 30
   );
-  const [selectedDays, setSelectedDays] = useState<number[]>(
-    editingHabit && editingHabit.recurrenceDays.length > 0
-      ? editingHabit.recurrenceDays
-      : [0, 1, 2, 3, 4]
-  );
-  const [reminderTime, setReminderTime] = useState(editingHabit?.reminderTime || '09:00');
+  const [schedule, setSchedule] = useState<HabitSchedule>(() => createDefaultSchedule(editingHabit));
+  const [showScheduleValidation, setShowScheduleValidation] = useState(false);
 
   // Epic quest template state
   const [epicTemplate, setEpicTemplate] = useState<EpicTemplate>(
@@ -165,12 +162,6 @@ export const NewHabitScreen: React.FC = () => {
     }
   };
 
-  const toggleDay = (dayIndex: number) => {
-    setSelectedDays((prev) =>
-      prev.includes(dayIndex) ? prev.filter((d) => d !== dayIndex) : [...prev, dayIndex].sort()
-    );
-  };
-
   const handleAddMilestone = () => {
     const trimmed = newMilestoneText.trim();
     if (!trimmed) return;
@@ -193,6 +184,21 @@ export const NewHabitScreen: React.FC = () => {
     let payload: Omit<Habit, 'id'>;
 
     if (habitType === 'recurring') {
+      const scheduleErr = validateHabitSchedule(schedule);
+      if (scheduleErr) {
+        setShowScheduleValidation(true);
+        showToast(t(`schedule.errors.${scheduleErr}`));
+        return;
+      }
+
+      const syncedWeekdays =
+        schedule.frequency === 'daily'
+          ? [0, 1, 2, 3, 4, 5, 6]
+          : schedule.frequency === 'weekly' ||
+              (schedule.frequency === 'custom' && schedule.customUnit === 'week')
+            ? schedule.weekdays
+            : [];
+
       payload = {
         title: cleanTitle,
         iconSlug: selectedIconSlug,
@@ -208,8 +214,9 @@ export const NewHabitScreen: React.FC = () => {
             : recurringMode === 'timer'
               ? 'min'
               : undefined,
-        recurrenceDays: selectedDays,
-        reminderTime,
+        recurrenceDays: syncedWeekdays,
+        reminderTime: schedule.dueTime ?? undefined,
+        schedule,
         difficulty,
         rewardCoins,
         penaltyCoins,
@@ -582,49 +589,12 @@ export const NewHabitScreen: React.FC = () => {
                 )}
               </section>
 
-              {/* Recurrence Card */}
-              <section
-                aria-label={t('newHabit.recurrence')}
-                className="flex flex-col gap-gutter-md rounded-lg bg-surface-container border border-outline-variant p-gutter-lg"
-              >
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-label text-label-sm text-on-surface-variant">
-                    {t('newHabit.recurrence')}
-                  </span>
-                  <label className="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-3 py-1 text-intelecto hover:border-intelecto/40 transition-colors duration-state-change cursor-pointer">
-                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                      alarm
-                    </span>
-                    <input
-                      type="time"
-                      value={reminderTime}
-                      onChange={(e) => setReminderTime(e.target.value)}
-                      className="bg-transparent border-0 p-0 font-label text-label-sm tabular-nums text-on-surface focus:ring-0 w-[56px]"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-7 gap-gutter-xs">
-                  {WEEKDAYS.map((dayLetter, idx) => {
-                    const active = selectedDays.includes(idx);
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleDay(idx)}
-                        className={`h-10 w-10 mx-auto rounded-full font-label text-label-sm transition-colors duration-state-change ${
-                          active
-                            ? 'bg-primary text-on-primary'
-                            : 'bg-surface-container-high border border-outline-variant text-on-surface-variant'
-                        }`}
-                      >
-                        {dayLetter}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+              {/* Asana-style Due Date, Time, Validity Range & Recurrence Picker */}
+              <SchedulePicker
+                value={schedule}
+                onChange={setSchedule}
+                showValidation={showScheduleValidation}
+              />
             </>
           )}
 

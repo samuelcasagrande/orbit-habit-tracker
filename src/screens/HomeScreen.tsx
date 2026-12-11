@@ -9,9 +9,14 @@ import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
 import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
-import { getOrbitWeekdayIndex } from '../engine/gamificationEngine';
+import { getLocalDateKey } from '../engine/gamificationEngine';
+import {
+  formatTimeDisplay,
+  isHabitScheduledOnDate,
+  isOneTimeHabitRetired,
+} from '../engine/scheduleEngine';
 import { ATTRIBUTE_STYLES } from '../utils/gamification';
-import type { Habit } from '../types/orbit';
+import type { Habit, Language } from '../types/orbit';
 
 function formatLiveDateSubtitle(lang: string): string {
   const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
@@ -469,15 +474,19 @@ export const HomeScreen: React.FC = () => {
 
   const [showOtherDays, setShowOtherDays] = useState(false);
 
-  const todayWeekdayIndex = getOrbitWeekdayIndex();
-  const allRecurringHabits = habits.filter((h) => h.type === 'recurring');
-  const recurringHabits = allRecurringHabits.filter(
-    (h) => h.recurrenceDays.length === 0 || h.recurrenceDays.includes(todayWeekdayIndex)
+  const todayKey = getLocalDateKey();
+  const activeRecurringOrOneTime = habits.filter(
+    (h) => h.type === 'recurring' && !isOneTimeHabitRetired(h, todayKey)
   );
-  const otherDaysHabits = allRecurringHabits.filter(
-    (h) => h.recurrenceDays.length > 0 && !h.recurrenceDays.includes(todayWeekdayIndex)
+  const allRecurringHabits = activeRecurringOrOneTime;
+  const recurringHabits = activeRecurringOrOneTime.filter((h) =>
+    isHabitScheduledOnDate(h, todayKey)
+  );
+  const otherDaysHabits = activeRecurringOrOneTime.filter(
+    (h) => !isHabitScheduledOnDate(h, todayKey)
   );
   const epicQuests = habits.filter((h) => h.type === 'epic');
+  const displayLang = (profile.language as Language) || 'pt-BR';
 
   const completedCount = recurringHabits.filter((h) => h.isCompletedToday).length;
   const totalCount = recurringHabits.length;
@@ -850,6 +859,22 @@ export const HomeScreen: React.FC = () => {
                         {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
                           <span className="font-label text-label-sm text-error tabular-nums">
                             -{habit.penaltyCoins}
+                          </span>
+                        )}
+                        {(habit.schedule?.dueTime ?? habit.reminderTime) && (
+                          <span className="inline-flex items-center gap-0.5 font-label text-label-sm text-on-surface-variant tabular-nums">
+                            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                              schedule
+                            </span>
+                            {formatTimeDisplay(
+                              habit.schedule?.dueTime ?? habit.reminderTime ?? null,
+                              displayLang
+                            )}
+                          </span>
+                        )}
+                        {habit.schedule?.frequency === 'none' && (
+                          <span className="rounded-full bg-surface-container-high px-2 py-0.5 font-label text-[11px] text-on-surface-variant">
+                            {t('schedule.oneTimeBadge')}
                           </span>
                         )}
                       </div>
