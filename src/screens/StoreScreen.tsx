@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { animate, motion, useMotionValue } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../components/layout/AppShell';
 import { CoinChip } from '../components/ui/EconomyChips';
@@ -43,6 +43,20 @@ export const StoreScreen: React.FC = () => {
   };
 
   const safeIndex = Math.min(activeIndex, Math.max(0, sortedRewards.length - 1));
+  const targetX = -(safeIndex * 276 + 132);
+  const trackMinX = -((Math.max(1, sortedRewards.length) - 1) * 276 + 132);
+  const trackMaxX = -132;
+  const trackX = useMotionValue(targetX);
+
+  useEffect(() => {
+    const controls = animate(trackX, targetX, {
+      type: 'spring',
+      stiffness: 300,
+      damping: 30,
+    });
+    return () => controls.stop();
+  }, [targetX, trackX]);
+
   const pinnedGoal = sortedRewards.find((r) => r.isPinned) ?? sortedRewards[0];
   const pinnedPct = pinnedGoal
     ? Math.min(100, Math.round((profile.coins / pinnedGoal.costCoins) * 100))
@@ -185,17 +199,26 @@ export const StoreScreen: React.FC = () => {
             <div className="relative w-full h-[448px] overflow-hidden">
               <motion.div
                 drag="x"
-                dragConstraints={{ left: 0, right: 0 }}
+                dragMomentum={false}
+                dragConstraints={{
+                  left: trackMinX,
+                  right: trackMaxX,
+                }}
                 dragElastic={0.22}
+                style={{ x: trackX }}
                 onDragEnd={(_, info) => {
                   if ((info.offset.x < -38 || info.velocity.x < -250) && safeIndex < sortedRewards.length - 1) {
                     handleNext();
                   } else if ((info.offset.x > 38 || info.velocity.x > 250) && safeIndex > 0) {
                     handlePrev();
+                  } else {
+                    animate(trackX, targetX, {
+                      type: 'spring',
+                      stiffness: 300,
+                      damping: 30,
+                    });
                   }
                 }}
-                animate={{ x: -(safeIndex * 276 + 132) }}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
                 className="absolute left-1/2 top-4 flex items-center gap-3 cursor-grab active:cursor-grabbing select-none"
               >
                 {sortedRewards.map((reward, idx) => {

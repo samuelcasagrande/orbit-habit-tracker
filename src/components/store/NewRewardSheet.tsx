@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { CLAY_ASSETS, REWARD_CLAY_ICONS } from '../../assets/clay';
@@ -34,6 +34,19 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
   const [weeklyLimit, setWeeklyLimit] = useState<number | null>(2);
   const [voucherExpiryDays, setVoucherExpiryDays] = useState(15);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const rulesSectionRef = useRef<HTMLElement | null>(null);
+
+  const handleToggleRules = () => {
+    setRulesExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        window.requestAnimationFrame(() => {
+          rulesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        });
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -160,9 +173,9 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
             </header>
 
             {/* Scrollable Form Body */}
-            <div className="flex-1 overflow-y-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-xl">
+            <div className="flex-1 min-h-0 overflow-y-auto px-page-margin pt-gutter-lg pb-8 flex flex-col gap-gutter-xl">
               {/* 3D Clay Icon Picker Grid (4x2) */}
-              <section aria-label={t('newReward.iconLabel')} className="flex flex-col gap-gutter-xs">
+              <section aria-label={t('newReward.iconLabel')} className="shrink-0 flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-sm text-on-surface-variant">
                   {t('newReward.iconLabel')}
                 </span>
@@ -198,7 +211,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
               </section>
 
               {/* Reward Name */}
-              <section className="flex flex-col gap-gutter-xs">
+              <section className="shrink-0 flex flex-col gap-gutter-xs">
                 <label htmlFor="reward-name" className="font-label text-label-sm text-on-surface-variant">
                   {t('newReward.nameLabel')}
                 </label>
@@ -213,7 +226,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
               </section>
 
               {/* Cost Stepper + Automatic/Overridable Rarity Badge */}
-              <section className="flex flex-col gap-gutter-sm rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
+              <section className="shrink-0 flex flex-col gap-gutter-sm rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
                 <div className="flex items-center justify-between gap-gutter-sm">
                   <span className="font-label text-label-sm text-on-surface-variant">
                     {t('newReward.costLabel')}
@@ -268,7 +281,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
               </section>
 
               {/* Pin as Primary Goal Switch */}
-              <section className="flex items-center justify-between gap-gutter-md rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
+              <section className="shrink-0 flex items-center justify-between gap-gutter-md rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
                 <div className="flex items-center gap-gutter-md">
                   <span
                     className="material-symbols-outlined material-symbols-filled text-lendario text-headline-md"
@@ -303,11 +316,14 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
               </section>
 
               {/* Progressive Disclosure Accordion: Rules & Limits (Collapsed by Default) */}
-              <section className="rounded-lg bg-surface-container-high border border-outline-variant overflow-hidden">
+              <section
+                ref={rulesSectionRef}
+                className="shrink-0 rounded-lg bg-surface-container-high border border-outline-variant overflow-hidden"
+              >
                 <button
                   type="button"
                   aria-expanded={rulesExpanded}
-                  onClick={() => setRulesExpanded((e) => !e)}
+                  onClick={handleToggleRules}
                   className="w-full flex items-center justify-between gap-gutter-md p-gutter-lg text-left hover:bg-surface-container transition-colors duration-state-change"
                 >
                   <span className="font-label text-label-lg text-on-surface-variant">
