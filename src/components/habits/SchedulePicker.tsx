@@ -529,13 +529,13 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
             </div>
 
             {/* Exact minute time input */}
-            <label className="rounded-md bg-surface-container-high border border-outline-variant hover:border-intelecto/50 px-2.5 py-2 inline-flex items-center gap-1.5 cursor-pointer">
+            <label className="rounded-md bg-surface-container-high border border-outline-variant hover:border-intelecto/50 px-2.5 py-2 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
               <span className="sr-only">{t('schedule.exactTimeLabel')}</span>
               <input
                 type="time"
                 value={value.dueTime ?? ''}
                 onChange={(e) => onChange({ ...value, dueTime: e.target.value || null })}
-                className="bg-transparent border-0 p-0 font-label text-label-sm tabular-nums text-on-surface focus:ring-0 focus:outline-none w-[70px]"
+                className="bg-transparent border-0 p-0 font-label text-label-sm tabular-nums text-on-surface focus:ring-0 focus:outline-none min-w-[92px]"
               />
             </label>
 
@@ -946,13 +946,16 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
           <button
             type="button"
             onClick={() => {
-              setShowTimeControls((prev) => {
-                const next = !prev;
-                if (!next) {
-                  setTimeDropdownOpen(false);
+              const isTimeActive = showTimeControls || Boolean(value.dueTime);
+              if (isTimeActive) {
+                setShowTimeControls(false);
+                setTimeDropdownOpen(false);
+                if (value.dueTime) {
+                  onChange({ ...value, dueTime: null });
                 }
-                return next;
-              });
+              } else {
+                setShowTimeControls(true);
+              }
             }}
             aria-label={t('schedule.toggleTime')}
             aria-pressed={showTimeControls || Boolean(value.dueTime)}
