@@ -9,6 +9,7 @@ import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
 import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
+import { getOrbitWeekdayIndex } from '../engine/gamificationEngine';
 import { ATTRIBUTE_STYLES } from '../utils/gamification';
 import type { Habit } from '../types/orbit';
 
@@ -92,26 +93,30 @@ const TimerHabitCard: React.FC<{
 
   return (
     <article
-      className={`rounded-lg bg-surface-container border p-gutter-lg flex items-center justify-between gap-gutter-md transition-colors duration-state-change ${
+      className={`rounded-lg border p-gutter-lg flex items-center justify-between gap-gutter-md transition-all duration-state-change ${
         habit.isCompletedToday
-          ? 'border-vitalidade/30'
+          ? 'bg-surface-container/45 border-outline-variant/45 opacity-55'
           : running
-            ? 'border-intelecto/50'
-            : 'border-outline-variant'
+            ? 'bg-surface-container border-intelecto/50'
+            : 'bg-surface-container border-outline-variant'
       }`}
     >
       <div className="flex items-center gap-gutter-md flex-1 min-w-0">
         {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
-          <HabitIconBadge slug={habit.iconSlug} size={38} />
+          <div className={habit.isCompletedToday ? 'grayscale opacity-60' : ''}>
+            <HabitIconBadge slug={habit.iconSlug} size={38} />
+          </div>
         )}
         <div className="flex flex-col gap-gutter-sm flex-1 min-w-0">
           <h3
             className={`font-title text-title-md ${
-              habit.isCompletedToday ? 'text-on-surface-variant line-through' : 'text-on-surface'
+              habit.isCompletedToday
+                ? 'text-on-surface-variant/80 line-through decoration-on-surface-variant/70'
+                : 'text-on-surface'
             }`}
           >
             {habit.title} —{' '}
-            <span className={`tabular-nums ${running ? 'text-intelecto' : 'text-on-surface-variant'}`}>
+            <span className={`tabular-nums ${running && !habit.isCompletedToday ? 'text-intelecto' : 'text-on-surface-variant'}`}>
               {habit.isCompletedToday
                 ? `${habit.targetValue} min`
                 : running || elapsedSeconds > 0
@@ -124,7 +129,7 @@ const TimerHabitCard: React.FC<{
             <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
               <div
                 className={`h-full rounded-full transition-[width] duration-state-change ${
-                  habit.isCompletedToday ? 'bg-vitalidade' : 'bg-intelecto'
+                  habit.isCompletedToday ? 'bg-on-surface-variant/50' : 'bg-intelecto'
                 }`}
                 style={{ width: `${pct}%` }}
               />
@@ -133,17 +138,25 @@ const TimerHabitCard: React.FC<{
 
           <div className="flex flex-wrap items-center gap-gutter-sm">
             <span
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${
+                habit.isCompletedToday
+                  ? 'bg-surface-container-high text-on-surface-variant'
+                  : `${attrStyle.badgeBg} ${attrStyle.badgeText}`
+              }`}
             >
               {t(`attributes.${habit.attribute}`)}
             </span>
             <span
               className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
-                habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
+                habit.isCompletedToday ? 'text-on-surface-variant' : 'text-moeda'
               }`}
             >
               +{habit.rewardCoins}
-              <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+              <img
+                src={CLAY_ASSETS.clayCoin}
+                alt={t('currency')}
+                className={`h-5 w-5 shrink-0 ${habit.isCompletedToday ? 'grayscale opacity-65' : ''}`}
+              />
             </span>
             {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
               <span className="font-label text-label-sm text-error tabular-nums">
@@ -196,7 +209,7 @@ const TimerHabitCard: React.FC<{
           aria-label={running ? 'Pausar cronômetro' : `Iniciar cronômetro de ${habit.title}`}
           className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-transform duration-state-change active:scale-95 ${
             habit.isCompletedToday
-              ? 'bg-vitalidade-container border-vitalidade/40 text-vitalidade'
+              ? 'bg-surface-container-high border-outline-variant text-on-surface-variant'
               : running
                 ? 'bg-intelecto-container border-intelecto text-intelecto'
                 : 'bg-surface-container-high border-outline-variant text-intelecto hover:bg-intelecto-container'
@@ -454,7 +467,16 @@ export const HomeScreen: React.FC = () => {
     formatNumber,
   } = useOrbit();
 
-  const recurringHabits = habits.filter((h) => h.type === 'recurring');
+  const [showOtherDays, setShowOtherDays] = useState(false);
+
+  const todayWeekdayIndex = getOrbitWeekdayIndex();
+  const allRecurringHabits = habits.filter((h) => h.type === 'recurring');
+  const recurringHabits = allRecurringHabits.filter(
+    (h) => h.recurrenceDays.length === 0 || h.recurrenceDays.includes(todayWeekdayIndex)
+  );
+  const otherDaysHabits = allRecurringHabits.filter(
+    (h) => h.recurrenceDays.length > 0 && !h.recurrenceDays.includes(todayWeekdayIndex)
+  );
   const epicQuests = habits.filter((h) => h.type === 'epic');
 
   const completedCount = recurringHabits.filter((h) => h.isCompletedToday).length;
@@ -626,7 +648,7 @@ export const HomeScreen: React.FC = () => {
             {recurringHabits.length === 0 && (
               <div className="rounded-lg bg-surface-container border border-outline-variant p-gutter-xl text-center">
                 <p className="font-body text-body-md text-on-surface-variant">
-                  {t('home.emptyHabits')}
+                  {allRecurringHabits.length > 0 ? t('home.restDayHabits') : t('home.emptyHabits')}
                 </p>
               </div>
             )}
@@ -638,24 +660,30 @@ export const HomeScreen: React.FC = () => {
                 return (
                   <article
                     key={habit.id}
-                    className={`rounded-lg bg-surface-container border p-gutter-lg flex items-center justify-between gap-gutter-md transition-colors duration-state-change ${
-                      habit.isCompletedToday ? 'border-vitalidade/30' : 'border-outline-variant'
+                    className={`rounded-lg border p-gutter-lg flex items-center justify-between gap-gutter-md transition-all duration-state-change ${
+                      habit.isCompletedToday
+                        ? 'bg-surface-container/45 border-outline-variant/45 opacity-55'
+                        : 'bg-surface-container border-outline-variant'
                     }`}
                   >
                     <div className="flex items-center gap-gutter-md flex-1 min-w-0">
                       {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
-                        <HabitIconBadge slug={habit.iconSlug} size={38} />
+                        <div className={habit.isCompletedToday ? 'grayscale opacity-60' : ''}>
+                          <HabitIconBadge slug={habit.iconSlug} size={38} />
+                        </div>
                       )}
                       <div className="flex flex-col gap-gutter-sm flex-1 min-w-0">
                         <h3
                           className={`font-title text-title-md ${
-                            habit.isCompletedToday ? 'text-on-surface-variant line-through' : 'text-on-surface'
+                            habit.isCompletedToday
+                              ? 'text-on-surface-variant/80 line-through decoration-on-surface-variant/70'
+                              : 'text-on-surface'
                           }`}
                         >
                           {habit.title} —{' '}
                           <span
                             className={`tabular-nums ${
-                              habit.isCompletedToday ? 'text-vitalidade' : 'text-intelecto'
+                              habit.isCompletedToday ? 'text-on-surface-variant' : 'text-intelecto'
                             }`}
                           >
                             {habit.currentValue}/{habit.targetValue}
@@ -666,7 +694,7 @@ export const HomeScreen: React.FC = () => {
                         <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-[width] duration-state-change ${
-                              habit.isCompletedToday ? 'bg-vitalidade' : 'bg-intelecto'
+                              habit.isCompletedToday ? 'bg-on-surface-variant/50' : 'bg-intelecto'
                             }`}
                             style={{ width: `${ratioPct}%` }}
                           />
@@ -674,17 +702,25 @@ export const HomeScreen: React.FC = () => {
 
                         <div className="flex flex-wrap items-center gap-gutter-sm">
                           <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${
+                              habit.isCompletedToday
+                                ? 'bg-surface-container-high text-on-surface-variant'
+                                : `${attrStyle.badgeBg} ${attrStyle.badgeText}`
+                            }`}
                           >
                             {t(`attributes.${habit.attribute}`)}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
-                              habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
+                              habit.isCompletedToday ? 'text-on-surface-variant' : 'text-moeda'
                             }`}
                           >
                             +{habit.rewardCoins}
-                            <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                            <img
+                              src={CLAY_ASSETS.clayCoin}
+                              alt={t('currency')}
+                              className={`h-5 w-5 shrink-0 ${habit.isCompletedToday ? 'grayscale opacity-65' : ''}`}
+                            />
                           </span>
                           {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
                             <span className="font-label text-label-sm text-error tabular-nums">
@@ -721,7 +757,7 @@ export const HomeScreen: React.FC = () => {
                         aria-label={`Registrar +1 em ${habit.title}`}
                         className={`inline-flex h-10 items-center justify-center rounded-full border px-4 font-label text-label-lg tabular-nums transition-colors duration-state-change active:scale-95 ${
                           habit.isCompletedToday
-                            ? 'bg-vitalidade-container border-vitalidade/40 text-vitalidade'
+                            ? 'bg-surface-container-high border-outline-variant text-on-surface-variant'
                             : 'bg-intelecto-container border-intelecto/30 text-on-intelecto-container hover:bg-primary hover:text-on-primary'
                         }`}
                       >
@@ -752,8 +788,10 @@ export const HomeScreen: React.FC = () => {
               return (
                 <article
                   key={habit.id}
-                  className={`rounded-lg bg-surface-container border p-gutter-lg flex items-center justify-between gap-gutter-md transition-colors duration-state-change ${
-                    habit.isCompletedToday ? 'border-vitalidade/30' : 'border-outline-variant'
+                  className={`rounded-lg border p-gutter-lg flex items-center justify-between gap-gutter-md transition-all duration-state-change ${
+                    habit.isCompletedToday
+                      ? 'bg-surface-container/45 border-outline-variant/45 opacity-55'
+                      : 'bg-surface-container border-outline-variant'
                   }`}
                 >
                   <div className="flex items-center gap-gutter-md min-w-0">
@@ -765,7 +803,7 @@ export const HomeScreen: React.FC = () => {
                       aria-pressed={habit.isCompletedToday}
                       className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center transition-colors duration-state-change ${
                         habit.isCompletedToday
-                          ? 'bg-vitalidade-container text-vitalidade'
+                          ? 'bg-surface-container-high border border-outline-variant text-on-surface-variant'
                           : 'bg-surface-container-high border border-outline text-on-surface-variant hover:border-intelecto'
                       }`}
                     >
@@ -781,7 +819,7 @@ export const HomeScreen: React.FC = () => {
                       <h3
                         className={`font-title text-title-md ${
                           habit.isCompletedToday
-                            ? 'text-on-surface-variant line-through'
+                            ? 'text-on-surface-variant/80 line-through decoration-on-surface-variant/70'
                             : 'text-on-surface'
                         }`}
                       >
@@ -789,17 +827,25 @@ export const HomeScreen: React.FC = () => {
                       </h3>
                       <div className="flex flex-wrap items-center gap-gutter-sm">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${attrStyle.badgeBg} ${attrStyle.badgeText}`}
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm ${
+                            habit.isCompletedToday
+                              ? 'bg-surface-container-high text-on-surface-variant'
+                              : `${attrStyle.badgeBg} ${attrStyle.badgeText}`
+                          }`}
                         >
                           {t(`attributes.${habit.attribute}`)}
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums ${
-                            habit.isCompletedToday ? 'text-vitalidade' : 'text-moeda'
+                            habit.isCompletedToday ? 'text-on-surface-variant' : 'text-moeda'
                           }`}
                         >
                           +{habit.rewardCoins}
-                          <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                          <img
+                            src={CLAY_ASSETS.clayCoin}
+                            alt={t('currency')}
+                            className={`h-5 w-5 shrink-0 ${habit.isCompletedToday ? 'grayscale opacity-65' : ''}`}
+                          />
                         </span>
                         {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
                           <span className="font-label text-label-sm text-error tabular-nums">
@@ -811,7 +857,9 @@ export const HomeScreen: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-gutter-xs shrink-0">
                     {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
-                      <HabitIconBadge slug={habit.iconSlug} size={36} />
+                      <div className={habit.isCompletedToday ? 'grayscale opacity-60' : ''}>
+                        <HabitIconBadge slug={habit.iconSlug} size={36} />
+                      </div>
                     )}
                     <button
                       type="button"
@@ -825,6 +873,51 @@ export const HomeScreen: React.FC = () => {
                 </article>
               );
             })}
+
+            {/* Collapsed drawer for habits scheduled on other days (so users can still edit them anytime) */}
+            {otherDaysHabits.length > 0 && (
+              <div className="pt-gutter-xs">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherDays((v) => !v)}
+                  aria-expanded={showOtherDays}
+                  className="inline-flex items-center gap-1.5 font-label text-label-sm text-on-surface-variant hover:text-on-surface transition-colors"
+                >
+                  <span className="material-symbols-outlined text-title-md">
+                    {showOtherDays ? 'expand_less' : 'expand_more'}
+                  </span>
+                  <span>{t('home.otherDaysToggle', { count: otherDaysHabits.length })}</span>
+                </button>
+
+                {showOtherDays && (
+                  <div className="mt-gutter-sm flex flex-col gap-gutter-sm">
+                    {otherDaysHabits.map((habit) => (
+                      <div
+                        key={habit.id}
+                        className="rounded-lg bg-surface-container/40 border border-outline-variant/50 px-gutter-lg py-3 flex items-center justify-between gap-gutter-md opacity-70"
+                      >
+                        <div className="flex items-center gap-gutter-sm min-w-0">
+                          {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
+                            <HabitIconBadge slug={habit.iconSlug} size={28} />
+                          )}
+                          <span className="font-body text-body-md text-on-surface-variant truncate">
+                            {habit.title}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/editar-habito/${habit.id}`)}
+                          aria-label={`Editar ${habit.title}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-body-md">edit</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </section>
 

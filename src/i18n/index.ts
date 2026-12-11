@@ -129,6 +129,8 @@ const resources = {
         hoursRatio: '{{done}}h de {{total}}h',
         logSession: 'Registrar sessão (+{{coins}} {{currency}}/h)',
         emptyHabits: 'Nenhum hábito criado ainda. Toque no + para começar sua órbita!',
+        restDayHabits: 'Nenhum hábito agendado para hoje. Aproveite seu dia de descanso!',
+        otherDaysToggle: 'Hábitos de outros dias ({{count}})',
         emptyEpics: 'Nenhuma missão épica ativa. Crie um objetivo de longo prazo!',
       },
       newHabit: {
@@ -475,6 +477,8 @@ const resources = {
         hoursRatio: '{{done}}h of {{total}}h',
         logSession: 'Log session (+{{coins}} {{currency}}/h)',
         emptyHabits: 'No habits yet. Tap + to kick off your orbit!',
+        restDayHabits: 'No habits scheduled for today. Enjoy your rest day!',
+        otherDaysToggle: 'Habits on other days ({{count}})',
         emptyEpics: 'No active epic quests yet. Create a long-term goal!',
       },
       newHabit: {
@@ -821,6 +825,8 @@ const resources = {
         hoursRatio: '{{done}}h de {{total}}h',
         logSession: 'Registrar sesión (+{{coins}} {{currency}}/h)',
         emptyHabits: 'Aún no tienes hábitos. ¡Toca + para iniciar tu órbita!',
+        restDayHabits: 'No hay hábitos programados para hoy. ¡Disfruta tu día de descanso!',
+        otherDaysToggle: 'Hábitos de otros días ({{count}})',
         emptyEpics: 'Sin misiones épicas activas. ¡Crea una meta a largo plazo!',
       },
       newHabit: {
