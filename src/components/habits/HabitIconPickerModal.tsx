@@ -137,24 +137,31 @@ export const HabitIconPickerModal: React.FC<HabitIconPickerModalProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-gutter-sm">
+                <div className="grid grid-cols-3 gap-gutter-sm p-1">
                   {filtered.map((icon) => {
                     const selected = icon.slug === selectedSlug;
                     return (
                       <button
                         key={icon.slug}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => {
                           onSelect(icon.slug);
                           onClose();
                         }}
-                        className={`flex flex-col items-center gap-gutter-xs rounded-lg border p-gutter-sm transition-colors ${
+                        className={`flex flex-col items-center gap-gutter-xs rounded-lg border-2 p-gutter-sm transition-colors ${
                           selected
-                            ? 'bg-intelecto-container/50 border-intelecto text-on-surface'
-                            : 'bg-surface-container-high border-outline-variant text-on-surface-variant hover:border-intelecto/40 hover:text-on-surface'
+                            ? 'bg-intelecto-container/40 border-[#60A5FA] text-on-surface'
+                            : 'bg-surface-container-high border-transparent text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
                         }`}
                       >
-                        <HabitIconBadge slug={icon.slug} icons={icons} size={48} />
+                        <span
+                          className={`shrink-0 rounded-full p-[3px] border-2 transition-colors ${
+                            selected ? 'border-[#60A5FA]' : 'border-transparent'
+                          }`}
+                        >
+                          <HabitIconBadge slug={icon.slug} icons={icons} size={46} shape="circle" />
+                        </span>
                         <span className="font-label text-label-sm text-center leading-tight line-clamp-2">
                           {icon.label}
                         </span>

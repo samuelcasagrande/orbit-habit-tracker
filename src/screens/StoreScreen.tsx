@@ -169,7 +169,7 @@ export const StoreScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Swipeable Carousel Viewport */}
+          {/* Swipeable Carousel Viewport — Locked height eliminates vertical jumping */}
           {sortedRewards.length === 0 ? (
             <div className="px-page-margin">
               <div className="rounded-xl bg-surface-container border border-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
@@ -182,187 +182,185 @@ export const StoreScreen: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="relative w-full overflow-hidden py-2">
-            <motion.div
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.22}
-              onDragEnd={(_, info) => {
-                if ((info.offset.x < -38 || info.velocity.x < -250) && safeIndex < sortedRewards.length - 1) {
-                  handleNext();
-                } else if ((info.offset.x > 38 || info.velocity.x > 250) && safeIndex > 0) {
-                  handlePrev();
-                }
-              }}
-              animate={{ x: `calc(50% - ${safeIndex * 276 + 132}px)` }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="flex items-stretch gap-3 cursor-grab active:cursor-grabbing select-none"
-            >
-              {sortedRewards.map((reward, idx) => {
-                const isFocused = idx === safeIndex;
-                const rarityStyle = RARITY_STYLES[reward.rarity];
-                const canAfford = profile.coins >= reward.costCoins;
-                const missing = Math.max(0, reward.costCoins - profile.coins);
-                const pct = Math.min(100, Math.round((profile.coins / reward.costCoins) * 100));
-                const cooldown = getRewardCooldownStatus(reward);
+            <div className="relative w-full h-[448px] overflow-hidden flex items-center">
+              <motion.div
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.22}
+                onDragEnd={(_, info) => {
+                  if ((info.offset.x < -38 || info.velocity.x < -250) && safeIndex < sortedRewards.length - 1) {
+                    handleNext();
+                  } else if ((info.offset.x > 38 || info.velocity.x > 250) && safeIndex > 0) {
+                    handlePrev();
+                  }
+                }}
+                animate={{ x: `calc(50% - ${safeIndex * 276 + 132}px)` }}
+                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                className="flex items-center gap-3 cursor-grab active:cursor-grabbing select-none"
+              >
+                {sortedRewards.map((reward, idx) => {
+                  const isFocused = idx === safeIndex;
+                  const rarityStyle = RARITY_STYLES[reward.rarity];
+                  const canAfford = profile.coins >= reward.costCoins;
+                  const missing = Math.max(0, reward.costCoins - profile.coins);
+                  const pct = Math.min(100, Math.round((profile.coins / reward.costCoins) * 100));
+                  const cooldown = getRewardCooldownStatus(reward);
 
-                const isBlockedByCooldown = !cooldown.canPurchase;
-                const canRedeemNow = canAfford && cooldown.canPurchase;
+                  const isBlockedByCooldown = !cooldown.canPurchase;
+                  const canRedeemNow = canAfford && cooldown.canPurchase;
 
-                return (
-                  <article
-                    key={reward.id}
-                    onClick={() => {
-                      if (!isFocused) setActiveIndex(idx);
-                    }}
-                    className={`w-[264px] shrink-0 rounded-xl bg-surface-container border p-gutter-lg flex flex-col items-center justify-between gap-gutter-md transition-all duration-surface-enter ${
-                      isFocused
-                        ? `${rarityStyle.border} opacity-100 scale-100`
-                        : 'border-outline-variant opacity-70 scale-95 cursor-pointer'
-                    }`}
-                  >
-                    {/* Top Row: Edit Button + Rarity + Pin Button */}
-                    <div className="w-full flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditSheet(reward);
-                        }}
-                        aria-label={t('store.editReward')}
-                        title={t('store.editReward')}
-                        className="h-7 w-7 rounded-full bg-surface-container-high text-on-surface-variant hover:text-intelecto flex items-center justify-center transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-body-md">edit</span>
-                      </button>
-                      <span
-                        className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}
-                      >
-                        {t(`rarity.${reward.rarity}`)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          pinReward(reward.id);
-                          showToast(t('store.pinnedToast', { title: reward.title }));
-                        }}
-                        aria-label={reward.isPinned ? t('store.pinned') : t('store.pinGoal')}
-                        className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
-                          reward.isPinned
-                            ? 'bg-lendario-container text-lendario'
-                            : 'bg-surface-container-high text-on-surface-variant hover:text-lendario'
-                        }`}
-                      >
-                        <span
-                          className={`material-symbols-outlined text-body-md ${
-                            reward.isPinned ? 'material-symbols-filled' : ''
-                          }`}
-                        >
-                          flag
-                        </span>
-                      </button>
-                    </div>
-
-                    {/* 3D Clay Reward Art */}
-                    <div
-                      className={`rounded-xl bg-surface-container-high border border-outline-variant p-1.5 overflow-hidden transition-all ${
-                        isFocused ? 'h-36 w-36' : 'h-32 w-32'
+                  return (
+                    <article
+                      key={reward.id}
+                      onClick={() => {
+                        if (!isFocused) setActiveIndex(idx);
+                      }}
+                      className={`w-[264px] h-[416px] shrink-0 rounded-xl bg-surface-container border p-gutter-lg flex flex-col items-center justify-between origin-center will-change-transform transition-[transform,opacity,border-color,box-shadow] duration-200 ease-out ${
+                        isFocused
+                          ? `${rarityStyle.border} opacity-100 scale-100 shadow-[0_0_24px_rgba(96,165,250,0.18)]`
+                          : 'border-outline-variant opacity-60 scale-[0.88] cursor-pointer'
                       }`}
                     >
-                      <img
-                        src={getRewardIconSrc(reward.iconKey)}
-                        alt={reward.title}
-                        draggable={false}
-                        className="h-full w-full rounded-lg object-cover"
-                      />
-                    </div>
-
-                    {/* Details + Price + Limit / Cooldown / Progress */}
-                    <div className="w-full text-center flex flex-col items-center gap-gutter-xs">
-                      <h3
-                        className={`text-on-surface ${
-                          isFocused ? 'font-headline text-headline-md' : 'font-title text-title-md'
-                        }`}
-                      >
-                        {reward.title}
-                      </h3>
-
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-moeda-container border border-moeda/30 px-3.5 py-1 font-label text-label-lg text-on-moeda-container tabular-nums">
-                        {formatNumber(reward.costCoins)}
-                        <img
-                          src={CLAY_ASSETS.clayCoin}
-                          alt={t('currency')}
-                          className="h-5 w-5 shrink-0"
-                        />
-                      </span>
-
-                      {isBlockedByCooldown ? (
-                        <p className="font-label text-label-sm text-lendario mt-1 tabular-nums">
-                          {cooldown.reason === 'one_time_claimed'
-                            ? t('store.oneTimeClaimed')
-                            : t('store.weeklyLimitReached', {
-                                used: cooldown.usedThisWeek,
-                                limit: reward.weeklyLimit,
-                              })}
-                        </p>
-                      ) : canAfford ? (
-                        <p className="font-body text-body-sm text-on-surface-variant mt-1 tabular-nums">
-                          {reward.weeklyLimit
-                            ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
-                            : reward.isRecurring
-                              ? t('store.unlimited')
-                              : t('store.oneTimeOnly')}
-                        </p>
-                      ) : (
-                        <div className="w-full flex flex-col gap-1 mt-1">
-                          <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${rarityStyle.bar}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                            {pct}%
+                      {/* Top Row: Edit Button + Rarity + Pin Button (fixed slot) */}
+                      <div className="w-full h-7 shrink-0 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditSheet(reward);
+                          }}
+                          aria-label={t('store.editReward')}
+                          title={t('store.editReward')}
+                          className="h-7 w-7 rounded-full bg-surface-container-high text-on-surface-variant hover:text-intelecto flex items-center justify-center transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-body-md">edit</span>
+                        </button>
+                        <span
+                          className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}
+                        >
+                          {t(`rarity.${reward.rarity}`)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            pinReward(reward.id);
+                            showToast(t('store.pinnedToast', { title: reward.title }));
+                          }}
+                          aria-label={reward.isPinned ? t('store.pinned') : t('store.pinGoal')}
+                          className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
+                            reward.isPinned
+                              ? 'bg-lendario-container text-lendario'
+                              : 'bg-surface-container-high text-on-surface-variant hover:text-lendario'
+                          }`}
+                        >
+                          <span
+                            className={`material-symbols-outlined text-body-md ${
+                              reward.isPinned ? 'material-symbols-filled' : ''
+                            }`}
+                          >
+                            flag
                           </span>
-                        </div>
-                      )}
-                    </div>
+                        </button>
+                      </div>
 
-                    {/* Redeem Button */}
-                    {canRedeemNow ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePurchase(reward.id, reward.title);
-                        }}
-                        className={`w-full inline-flex items-center justify-center rounded-full px-5 py-3 font-label text-label-lg transition-colors duration-state-change active:scale-[0.98] ${
-                          isFocused
-                            ? 'bg-primary text-on-primary hover:bg-intelecto'
-                            : 'bg-surface-container-high text-on-surface-variant hover:text-on-surface'
-                        }`}
-                      >
-                        {isFocused ? t('store.redeemNow') : t('store.redeem')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled
-                        className="w-full rounded-full bg-surface-container-high py-3 font-label text-label-lg text-on-surface-variant opacity-60 cursor-not-allowed tabular-nums"
-                      >
-                        {isBlockedByCooldown
-                          ? cooldown.reason === 'one_time_claimed'
-                            ? t('store.oneTimeClaimedBtn')
-                            : t('store.cooldownBtn')
-                          : t('store.missingButton', { amount: formatNumber(missing) })}
-                      </button>
-                    )}
-                  </article>
-                );
-              })}
-            </motion.div>
-          </div>
+                      {/* 3D Clay Reward Art (uniform 144x144 on all cards; scaled via parent transform) */}
+                      <div className="h-36 w-36 shrink-0 rounded-xl bg-surface-container-high border border-outline-variant p-1.5 overflow-hidden">
+                        <img
+                          src={getRewardIconSrc(reward.iconKey)}
+                          alt={reward.title}
+                          draggable={false}
+                          className="h-full w-full rounded-lg object-cover"
+                        />
+                      </div>
+
+                      {/* Details + Price + Limit / Cooldown / Progress (all fixed-height slots) */}
+                      <div className="w-full flex flex-col items-center gap-1.5">
+                        {/* Fixed 2-line title container — identical font size on active & inactive cards */}
+                        <div className="w-full h-[3.25rem] flex items-center justify-center px-1">
+                          <h3 className="font-headline text-headline-md leading-snug text-on-surface text-center line-clamp-2">
+                            {reward.title}
+                          </h3>
+                        </div>
+
+                        <span className="h-8 inline-flex items-center gap-1.5 rounded-full bg-moeda-container border border-moeda/30 px-3.5 py-1 font-label text-label-lg text-on-moeda-container tabular-nums shrink-0">
+                          {formatNumber(reward.costCoins)}
+                          <img
+                            src={CLAY_ASSETS.clayCoin}
+                            alt={t('currency')}
+                            className="h-5 w-5 shrink-0"
+                          />
+                        </span>
+
+                        {/* Reserved consistent metadata/progress slot */}
+                        <div className="w-full h-9 flex flex-col items-center justify-center">
+                          {isBlockedByCooldown ? (
+                            <p className="font-label text-label-sm text-lendario text-center leading-tight line-clamp-2 tabular-nums">
+                              {cooldown.reason === 'one_time_claimed'
+                                ? t('store.oneTimeClaimed')
+                                : t('store.weeklyLimitReached', {
+                                    used: cooldown.usedThisWeek,
+                                    limit: reward.weeklyLimit,
+                                  })}
+                            </p>
+                          ) : canAfford ? (
+                            <p className="font-body text-body-sm text-on-surface-variant text-center leading-tight line-clamp-2 tabular-nums">
+                              {reward.weeklyLimit
+                                ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
+                                : reward.isRecurring
+                                  ? t('store.unlimited')
+                                  : t('store.oneTimeOnly')}
+                            </p>
+                          ) : (
+                            <div className="w-full flex flex-col items-center gap-1">
+                              <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${rarityStyle.bar}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="font-body text-body-sm text-on-surface-variant leading-none tabular-nums">
+                                {pct}%
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Redeem Button (fixed h-12 slot) */}
+                      {canRedeemNow ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handlePurchase(reward.id, reward.title);
+                          }}
+                          className={`w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full px-5 font-label text-label-lg transition-colors duration-state-change active:scale-[0.98] ${
+                            isFocused
+                              ? 'bg-primary text-on-primary hover:bg-intelecto'
+                              : 'bg-surface-container-high text-on-surface-variant hover:text-on-surface'
+                          }`}
+                        >
+                          {isFocused ? t('store.redeemNow') : t('store.redeem')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full bg-surface-container-high px-4 font-label text-label-lg text-on-surface-variant opacity-60 cursor-not-allowed tabular-nums"
+                        >
+                          {isBlockedByCooldown
+                            ? cooldown.reason === 'one_time_claimed'
+                              ? t('store.oneTimeClaimedBtn')
+                              : t('store.cooldownBtn')
+                            : t('store.missingButton', { amount: formatNumber(missing) })}
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </motion.div>
+            </div>
           )}
 
           {/* Pagination Dots */}

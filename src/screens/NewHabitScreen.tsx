@@ -351,9 +351,9 @@ export const NewHabitScreen: React.FC = () => {
                   type="button"
                   onClick={() => setIconModalOpen(true)}
                   aria-label={t('habitIcons.chooseIcon')}
-                  className="shrink-0 rounded-md ring-2 ring-intelecto/40 hover:ring-intelecto transition-shadow"
+                  className="shrink-0 rounded-full p-[3px] border-2 border-[#60A5FA]/70 hover:border-[#60A5FA] bg-surface-container transition-colors"
                 >
-                  <HabitIconBadge slug={selectedIconSlug} icons={habitIcons} size={46} />
+                  <HabitIconBadge slug={selectedIconSlug} icons={habitIcons} size={42} shape="circle" />
                 </button>
                 <input
                   id="habit-name-input"
@@ -371,8 +371,8 @@ export const NewHabitScreen: React.FC = () => {
             </div>
 
             {/* Compact Horizontal Strip of Top 4-5 Matching Icons + "Ver todos" Button */}
-            <div className="flex items-center justify-between gap-gutter-sm pt-1">
-              <div className="flex items-center gap-gutter-xs overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-2 -mx-2 flex-1 min-w-0">
                 {suggestedIcons.map((icon) => {
                   const isSelected = icon.slug === selectedIconSlug;
                   return (
@@ -383,13 +383,13 @@ export const NewHabitScreen: React.FC = () => {
                       title={icon.label}
                       aria-label={icon.label}
                       aria-pressed={isSelected}
-                      className={`shrink-0 rounded-md p-0.5 transition-all duration-state-change active:scale-95 ${
+                      className={`shrink-0 rounded-full p-[3px] border-2 transition-colors duration-state-change active:scale-95 ${
                         isSelected
-                          ? 'ring-2 ring-intelecto bg-intelecto-container/40'
-                          : 'opacity-75 hover:opacity-100'
+                          ? 'border-[#60A5FA] bg-[#60A5FA]/15'
+                          : 'border-transparent opacity-75 hover:opacity-100 hover:border-outline-variant'
                       }`}
                     >
-                      <HabitIconBadge slug={icon.slug} icons={habitIcons} size={38} />
+                      <HabitIconBadge slug={icon.slug} icons={habitIcons} size={38} shape="circle" />
                     </button>
                   );
                 })}

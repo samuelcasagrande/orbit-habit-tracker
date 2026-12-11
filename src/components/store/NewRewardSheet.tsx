@@ -162,11 +162,11 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
             {/* Scrollable Form Body */}
             <div className="flex-1 overflow-y-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-xl">
               {/* 3D Clay Icon Picker Grid (4x2) */}
-              <section aria-label={t('newReward.iconLabel')} className="flex flex-col gap-gutter-sm">
+              <section aria-label={t('newReward.iconLabel')} className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-sm text-on-surface-variant">
                   {t('newReward.iconLabel')}
                 </span>
-                <div className="grid grid-cols-4 gap-gutter-sm">
+                <div className="grid grid-cols-4 gap-2 p-2 -mx-2">
                   {REWARD_CLAY_ICONS.map((item) => {
                     const selected = iconKey === item.key;
                     return (
@@ -174,18 +174,23 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                         key={item.key}
                         type="button"
                         aria-label={item.labelPt}
+                        aria-pressed={selected}
                         onClick={() => setIconKey(item.key)}
-                        className={`flex flex-col items-center gap-gutter-xs rounded-md p-2 transition-colors duration-state-change ${
-                          selected
-                            ? 'bg-intelecto-container/50 border-2 border-intelecto'
-                            : 'bg-surface-container-high border border-outline-variant hover:border-intelecto/40'
-                        }`}
+                        className="flex items-center justify-center rounded-xl py-1 transition-transform duration-state-change active:scale-95"
                       >
-                        <img
-                          src={item.src}
-                          alt={item.labelPt}
-                          className="h-12 w-12 rounded-md object-cover"
-                        />
+                        <span
+                          className={`shrink-0 rounded-full p-[3px] border-2 transition-colors duration-state-change ${
+                            selected
+                              ? 'border-[#60A5FA] bg-[#60A5FA]/15'
+                              : 'border-transparent hover:border-outline-variant'
+                          }`}
+                        >
+                          <img
+                            src={item.src}
+                            alt={item.labelPt}
+                            className="h-12 w-12 rounded-full object-cover bg-surface-container-high"
+                          />
+                        </span>
                       </button>
                     );
                   })}

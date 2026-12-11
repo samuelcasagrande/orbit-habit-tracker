@@ -10,6 +10,7 @@ interface HabitIconBadgeProps {
   slug?: string;
   icons?: HabitIcon[];
   size?: number;
+  shape?: 'rounded' | 'circle';
   className?: string;
 }
 
@@ -43,6 +44,7 @@ export const HabitIconBadge: React.FC<HabitIconBadgeProps> = ({
   slug = DEFAULT_HABIT_ICON_SLUG,
   icons = FALLBACK_HABIT_ICONS,
   size = 40,
+  shape = 'rounded',
   className = '',
 }) => {
   const resolvedSlug = slug || DEFAULT_HABIT_ICON_SLUG;
@@ -55,18 +57,20 @@ export const HabitIconBadge: React.FC<HabitIconBadgeProps> = ({
 
   const meta = SLUG_VISUAL_META[resolvedSlug] ?? SLUG_VISUAL_META.orbit_default;
   const showRealImage = Boolean(iconObj.image_url) && !imgFailed && !failedUrls.has(iconObj.image_url);
+  const outerRadius = shape === 'circle' ? 'rounded-full' : 'rounded-md';
+  const innerRadius = shape === 'circle' ? 'rounded-full' : 'rounded-[6px]';
 
   // For orbit_default fallback, use our real 3D Clay Orbit emblem!
   if (!showRealImage && resolvedSlug === DEFAULT_HABIT_ICON_SLUG) {
     return (
       <div
         style={{ width: `${size}px`, height: `${size}px` }}
-        className={`relative shrink-0 rounded-md overflow-hidden bg-surface-container-high border border-intelecto/30 p-0.5 ${className}`}
+        className={`relative shrink-0 ${outerRadius} overflow-hidden bg-surface-container-high border border-intelecto/30 p-0.5 ${className}`}
       >
         <img
           src={CLAY_ASSETS.orbitEmblem}
           alt={iconObj.label}
-          className="h-full w-full rounded-[6px] object-cover"
+          className={`h-full w-full ${innerRadius} object-cover`}
         />
       </div>
     );
@@ -75,7 +79,7 @@ export const HabitIconBadge: React.FC<HabitIconBadgeProps> = ({
   return (
     <div
       style={{ width: `${size}px`, height: `${size}px` }}
-      className={`relative shrink-0 rounded-md overflow-hidden flex items-center justify-center border border-outline-variant ${
+      className={`relative shrink-0 ${outerRadius} overflow-hidden flex items-center justify-center border border-outline-variant ${
         showRealImage ? 'bg-surface-container-high' : meta.bg
       } ${className}`}
     >
