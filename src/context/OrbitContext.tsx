@@ -19,6 +19,7 @@ import {
   getRewardCooldownStatus,
   parseLocalDateKey,
 } from '../engine/gamificationEngine';
+import { formatTimeDisplay } from '../engine/scheduleEngine';
 import { useAuth } from './AuthContext';
 import {
   archiveHabitInCloud,
@@ -124,7 +125,8 @@ function formatShortDate(date: Date, lang: Language): string {
 function formatTimeNow(lang: Language): string {
   const now = new Date();
   const prefix = lang === 'en' ? 'Today' : lang === 'es' ? 'Hoy' : 'Hoje';
-  return `${prefix}, ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const raw24 = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return `${prefix}, ${formatTimeDisplay(raw24, lang)}`;
 }
 
 interface OrbitContextValue {

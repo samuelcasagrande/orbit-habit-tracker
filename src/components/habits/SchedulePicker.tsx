@@ -286,6 +286,61 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
     });
   };
 
+  const is12Hour = lang === 'en';
+  const parsedTimeParts = useMemo(() => {
+    if (!value.dueTime) {
+      return { hour24: 9, minute: 0, hour12: 9, period: 'AM' as 'AM' | 'PM' };
+    }
+    const [hStr, mStr] = value.dueTime.split(':');
+    const hour24 = Math.min(23, Math.max(0, Number(hStr) || 0));
+    const minute = Math.min(59, Math.max(0, Number(mStr) || 0));
+    const period: 'AM' | 'PM' = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return { hour24, minute, hour12, period };
+  }, [value.dueTime]);
+
+  const setCanonicalTime = (hour24: number, minute: number) => {
+    const h = Math.min(23, Math.max(0, hour24));
+    const m = Math.min(59, Math.max(0, minute));
+    onChange({
+      ...value,
+      dueTime: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`,
+    });
+  };
+
+  const handleExactHourChange = (raw: string) => {
+    const num = parseInt(raw.replace(/\D/g, ''), 10);
+    if (Number.isNaN(num)) return;
+    if (is12Hour) {
+      const clamped12 = Math.min(12, Math.max(1, num));
+      const hour24 =
+        parsedTimeParts.period === 'PM'
+          ? clamped12 === 12
+            ? 12
+            : clamped12 + 12
+          : clamped12 === 12
+            ? 0
+            : clamped12;
+      setCanonicalTime(hour24, parsedTimeParts.minute);
+    } else {
+      setCanonicalTime(Math.min(23, Math.max(0, num)), parsedTimeParts.minute);
+    }
+  };
+
+  const handleExactMinuteChange = (raw: string) => {
+    const num = parseInt(raw.replace(/\D/g, ''), 10);
+    if (Number.isNaN(num)) return;
+    setCanonicalTime(parsedTimeParts.hour24, Math.min(59, Math.max(0, num)));
+  };
+
+  const handleToggleAmPm = () => {
+    const nextHour24 =
+      parsedTimeParts.period === 'AM'
+        ? (parsedTimeParts.hour24 + 12) % 24
+        : (parsedTimeParts.hour24 + 12) % 24;
+    setCanonicalTime(nextHour24, parsedTimeParts.minute);
+  };
+
   const summaryLabel = useMemo(() => {
     const parts: string[] = [];
     if (value.frequency === 'none') {
@@ -528,16 +583,48 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
               )}
             </div>
 
-            {/* Exact minute time input */}
-            <label className="rounded-md bg-surface-container-high border border-outline-variant hover:border-intelecto/50 px-2.5 py-2 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-              <span className="sr-only">{t('schedule.exactTimeLabel')}</span>
+            {/* Exact minute time input — strictly 12h in EN, 24h in PT-BR & ES */}
+            <div
+              aria-label={t('schedule.exactTimeLabel')}
+              className="rounded-md bg-surface-container-high border border-outline-variant hover:border-intelecto/50 px-2 py-1.5 inline-flex items-center gap-1 shrink-0"
+            >
               <input
-                type="time"
-                value={value.dueTime ?? ''}
-                onChange={(e) => onChange({ ...value, dueTime: e.target.value || null })}
-                className="bg-transparent border-0 p-0 font-label text-label-sm tabular-nums text-on-surface focus:ring-0 focus:outline-none min-w-[92px]"
+                type="number"
+                min={is12Hour ? 1 : 0}
+                max={is12Hour ? 12 : 23}
+                aria-label="Hour"
+                value={
+                  value.dueTime
+                    ? is12Hour
+                      ? parsedTimeParts.hour12
+                      : String(parsedTimeParts.hour24).padStart(2, '0')
+                    : ''
+                }
+                placeholder={is12Hour ? '9' : '09'}
+                onChange={(e) => handleExactHourChange(e.target.value)}
+                className="w-7 bg-transparent border-0 p-0 text-center font-label text-label-sm tabular-nums text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
-            </label>
+              <span className="font-label text-label-sm text-on-surface-variant">:</span>
+              <input
+                type="number"
+                min={0}
+                max={59}
+                aria-label="Minute"
+                value={value.dueTime ? String(parsedTimeParts.minute).padStart(2, '0') : ''}
+                placeholder="00"
+                onChange={(e) => handleExactMinuteChange(e.target.value)}
+                className="w-7 bg-transparent border-0 p-0 text-center font-label text-label-sm tabular-nums text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              {is12Hour && (
+                <button
+                  type="button"
+                  onClick={handleToggleAmPm}
+                  className="ml-0.5 rounded bg-intelecto-container/70 px-1.5 py-0.5 font-label text-[11px] text-on-intelecto-container hover:bg-primary hover:text-on-primary transition-colors"
+                >
+                  {parsedTimeParts.period}
+                </button>
+              )}
+            </div>
 
             {value.dueTime && (
               <button

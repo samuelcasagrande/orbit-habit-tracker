@@ -8,6 +8,7 @@ import {
   getPerfectDayBonusPercent,
   xpRequiredForLevel,
 } from '../engine/gamificationEngine';
+import { formatTimeDisplay } from '../engine/scheduleEngine';
 import type {
   AttributeKey,
   AttributeStat,
@@ -61,7 +62,8 @@ function formatLedgerTimestamp(iso: string, lang: Language): string {
   if (Number.isNaN(d.getTime())) return '';
   const today = getLocalDateKey();
   const dateKey = getLocalDateKey(d);
-  const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const raw24 = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const timeStr = formatTimeDisplay(raw24, lang);
   if (dateKey === today) {
     const prefix = lang === 'en' ? 'Today' : lang === 'es' ? 'Hoy' : 'Hoje';
     return `${prefix}, ${timeStr}`;
