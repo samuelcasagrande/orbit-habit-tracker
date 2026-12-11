@@ -182,7 +182,7 @@ export const StoreScreen: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="relative w-full h-[448px] overflow-hidden flex items-center">
+            <div className="relative w-full h-[448px] overflow-hidden">
               <motion.div
                 drag="x"
                 dragConstraints={{ left: 0, right: 0 }}
@@ -194,9 +194,9 @@ export const StoreScreen: React.FC = () => {
                     handlePrev();
                   }
                 }}
-                animate={{ x: `calc(50% - ${safeIndex * 276 + 132}px)` }}
+                animate={{ x: -(safeIndex * 276 + 132) }}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                className="flex items-center gap-3 cursor-grab active:cursor-grabbing select-none"
+                className="absolute left-1/2 top-4 flex items-center gap-3 cursor-grab active:cursor-grabbing select-none"
               >
                 {sortedRewards.map((reward, idx) => {
                   const isFocused = idx === safeIndex;
