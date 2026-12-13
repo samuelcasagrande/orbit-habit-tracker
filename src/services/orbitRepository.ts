@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { normalizeAvatarConfig } from '../components/avatar/UserAvatar';
 import { DEFAULT_HABIT_ICON_SLUG } from './habitIcons';
 import {
+  computeActiveStreaks,
   computeVoucherDaysLeft,
   getLocalDateKey,
   getNextFreeShieldLevel,
@@ -152,8 +153,9 @@ export async function fetchUserOrbitState(
       .from('coin_ledger')
       .select('*')
       .eq('user_id', userId)
+      .order('effective_date', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(40),
+      .limit(60),
   ]);
 
   // Ensure profile row exists if trigger hadn't fired yet
@@ -371,9 +373,26 @@ export async function fetchUserOrbitState(
     id: row.id,
     label: row.label,
     timestampLabel: formatLedgerTimestamp(row.created_at, lang),
+    effectiveDate: row.effective_date ?? getLocalDateKey(new Date(row.created_at)),
     amount: Number(row.amount ?? 0),
     eventType: row.event_type,
   }));
+
+  // Reconcile active streak & best streak from habit_logs (>=1 habit completed) + shield_used dates
+  const activeDatesForStreak = new Set<string>();
+  for (const log of allLogs) {
+    if (log.is_completed && log.log_date) {
+      activeDatesForStreak.add(String(log.log_date));
+    }
+  }
+  for (const entry of ledger) {
+    if (entry.eventType === 'shield_used' && entry.effectiveDate) {
+      activeDatesForStreak.add(entry.effectiveDate);
+    }
+  }
+  const computedStreaks = computeActiveStreaks(activeDatesForStreak, todayKey);
+  profile.currentStreak = computedStreaks.currentStreak;
+  profile.bestStreak = Math.max(profile.bestStreak, computedStreaks.bestStreak);
 
   const recurringCount = habits.filter((h) => h.type === 'recurring').length;
   const heatmapCells = buildHeatmapFromLogs(allLogs, recurringCount);
@@ -697,13 +716,25 @@ export async function insertLedgerEntriesInCloud(
   entries: LedgerEntry[]
 ): Promise<void> {
   if (!supabase || entries.length === 0) return;
-  await supabase.from('coin_ledger').insert(
+  const { error } = await supabase.from('coin_ledger').insert(
     entries.map((entry) => ({
       id: entry.id,
       user_id: userId,
       amount: entry.amount,
       event_type: entry.eventType,
       label: entry.label,
+      effective_date: entry.effectiveDate ?? getLocalDateKey(),
     }))
   );
+  if (error && /effective_date/i.test(error.message)) {
+    await supabase.from('coin_ledger').insert(
+      entries.map((entry) => ({
+        id: entry.id,
+        user_id: userId,
+        amount: entry.amount,
+        event_type: entry.eventType,
+        label: entry.label,
+      }))
+    );
+  }
 }

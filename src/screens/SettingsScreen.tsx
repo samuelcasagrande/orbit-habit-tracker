@@ -158,23 +158,22 @@ export const SettingsScreen: React.FC = () => {
     navigate('/login');
   };
 
+  const notificationsEnabled = permission === 'granted';
+
   const pushBadgeLabel =
     permission === 'unsupported'
       ? t('push.statusUnsupported')
       : permission === 'denied'
         ? t('push.statusBlocked')
-        : hasPushSub
-          ? t('push.statusActive')
-          : permission === 'granted'
-            ? t('push.statusLocal')
-            : t('push.statusOff');
+        : notificationsEnabled
+          ? t('push.statusEnabled')
+          : t('push.statusOff');
 
-  const pushBadgeColor =
-    hasPushSub || permission === 'granted'
-      ? 'text-vitalidade'
-      : permission === 'denied'
-        ? 'text-error'
-        : 'text-on-surface-variant';
+  const pushBadgeColor = notificationsEnabled
+    ? 'text-vitalidade'
+    : permission === 'denied'
+      ? 'text-error'
+      : 'text-on-surface-variant';
 
   return (
     <AppShell showBottomNav={false}>
@@ -340,29 +339,70 @@ export const SettingsScreen: React.FC = () => {
           </div>
 
           <div className="rounded-lg bg-surface-container border border-outline-variant divide-y divide-outline-variant">
+            {/* Master Activation Banner when Browser Notifications are NOT granted */}
+            {!notificationsEnabled && (
+              <div className="p-gutter-lg flex flex-col gap-gutter-sm bg-surface-container-high/40">
+                <div className="flex items-start justify-between gap-gutter-md">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-title text-title-md text-on-surface">
+                      {permission === 'denied'
+                        ? t('push.statusBlocked')
+                        : permission === 'unsupported'
+                          ? t('push.statusUnsupported')
+                          : t('push.disabledBannerTitle')}
+                    </span>
+                    <span className="font-body text-body-sm text-on-surface-variant">
+                      {permission === 'denied'
+                        ? t('push.deniedHint')
+                        : t('push.disabledBannerDesc')}
+                    </span>
+                  </div>
+                </div>
+                {permission !== 'unsupported' && permission !== 'denied' && (
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleEnableOrDisablePush()}
+                    className="w-full inline-flex items-center justify-center gap-gutter-xs rounded-full bg-primary px-4 py-2.5 font-label text-label-lg text-on-primary hover:bg-intelecto disabled:opacity-50 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-title-md">
+                      notifications_active
+                    </span>
+                    <span>{t('push.activateMasterBtn')}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {notificationRows.map((row) => {
-              const enabled = profile.notificationPrefs[row.key];
+              const prefOn = profile.notificationPrefs[row.key];
+              const visuallyOn = notificationsEnabled && prefOn;
               return (
                 <div
                   key={row.key}
-                  className="p-gutter-lg flex items-center justify-between gap-gutter-md"
+                  className={`p-gutter-lg flex items-center justify-between gap-gutter-md transition-opacity ${
+                    notificationsEnabled ? 'opacity-100' : 'opacity-45'
+                  }`}
                 >
                   <span className="font-body text-body-md text-on-surface">{row.label}</span>
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={enabled}
+                    disabled={!notificationsEnabled}
+                    aria-checked={visuallyOn}
                     aria-label={row.label}
                     onClick={() => toggleNotificationPref(row.key)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-state-change ${
-                      enabled
+                    className={`relative inline-flex h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors duration-state-change ${
+                      notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'
+                    } ${
+                      visuallyOn
                         ? 'bg-primary'
                         : 'bg-surface-container-high border border-outline-variant'
                     }`}
                   >
                     <span
                       className={`inline-block rounded-full transition-transform duration-state-change ${
-                        enabled
+                        visuallyOn
                           ? 'h-6 w-6 translate-x-5 bg-on-primary'
                           : 'h-5 w-5 translate-x-0 bg-on-surface-variant'
                       }`}
@@ -372,12 +412,12 @@ export const SettingsScreen: React.FC = () => {
               );
             })}
 
-            {/* Device Web Push Action Row */}
-            {permission !== 'unsupported' && (
+            {/* Device Web Push Controls (only shown when notifications are enabled) */}
+            {notificationsEnabled && (
               <div className="p-gutter-lg flex flex-wrap items-center gap-gutter-sm">
                 <button
                   type="button"
-                  disabled={pushBusy || permission === 'denied'}
+                  disabled={pushBusy}
                   onClick={() => void handleEnableOrDisablePush()}
                   className={`flex-1 inline-flex items-center justify-center gap-gutter-xs rounded-full px-4 py-2.5 font-label text-label-sm transition-colors disabled:opacity-50 ${
                     hasPushSub
@@ -393,9 +433,8 @@ export const SettingsScreen: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={permission === 'denied'}
                   onClick={() => void handleTestNotification()}
-                  className="inline-flex items-center justify-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-4 py-2.5 font-label text-label-sm text-on-surface hover:border-intelecto/40 disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center justify-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-4 py-2.5 font-label text-label-sm text-on-surface hover:border-intelecto/40 transition-colors"
                 >
                   <span className="material-symbols-outlined text-title-md text-moeda">
                     send

@@ -156,11 +156,79 @@ export function applyAttributeXp(stat: AttributeStat, xpGain: number): Attribute
 }
 
 /**
- * Evaluates Daily Rollover for a completed calendar day according to PROJECT_SPEC.md Section 4.A:
- * - If all scheduled recurring habits completed -> streak++, award Perfect Day Bonus (+X% of day's earned habit coins), log `perfect_day`.
- * - If 1+ scheduled recurring habits missed:
- *   - If streak_shields > 0 -> consume 1 shield, preserve streak, waive all penalties, log `shield_used`.
- *   - If streak_shields == 0 -> reset streak to 0, deduct sum of penalty_coins (floor balance at 0), log `penalty` entries.
+ * Computes active streak (consecutive calendar days with >= 1 completed habit or a Streak Shield)
+ * and best streak from a set of YYYY-MM-DD local date keys.
+ */
+export function computeActiveStreaks(
+  activeDateKeys: Iterable<string>,
+  todayKey: string = getLocalDateKey()
+): { currentStreak: number; bestStreak: number } {
+  const uniqueSet = new Set<string>();
+  for (const key of activeDateKeys) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+      uniqueSet.add(key);
+    }
+  }
+  if (uniqueSet.size === 0) {
+    return { currentStreak: 0, bestStreak: 0 };
+  }
+
+  const sorted = Array.from(uniqueSet).sort();
+
+  const dayNumber = (dateKey: string): number => {
+    const d = parseLocalDateKey(dateKey);
+    return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / (1000 * 60 * 60 * 24));
+  };
+
+  let bestStreak = 1;
+  let running = 1;
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (dayNumber(sorted[i]) - dayNumber(sorted[i - 1]) === 1) {
+      running += 1;
+      if (running > bestStreak) bestStreak = running;
+    } else {
+      running = 1;
+    }
+  }
+
+  // Current streak: start from today if active today, otherwise from yesterday so an in-progress day isn't zeroed
+  const todayDate = parseLocalDateKey(todayKey);
+  const yesterdayDate = new Date(todayDate);
+  yesterdayDate.setDate(todayDate.getDate() - 1);
+  const yesterdayKey = getLocalDateKey(yesterdayDate);
+
+  let cursorDate: Date | null = null;
+  if (uniqueSet.has(todayKey)) {
+    cursorDate = todayDate;
+  } else if (uniqueSet.has(yesterdayKey)) {
+    cursorDate = yesterdayDate;
+  }
+
+  let currentStreak = 0;
+  if (cursorDate) {
+    const cursor = new Date(cursorDate);
+    while (uniqueSet.has(getLocalDateKey(cursor))) {
+      currentStreak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+  }
+
+  return { currentStreak, bestStreak: Math.max(bestStreak, currentStreak) };
+}
+
+function formatRolloverDateLabel(dateKey: string, lang: UserProfile['language']): string {
+  const d = parseLocalDateKey(dateKey);
+  const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
+  return d
+    .toLocaleDateString(locale, { day: '2-digit', month: 'short' })
+    .replace(/\./g, '');
+}
+
+/**
+ * Evaluates Daily Rollover for a completed calendar day:
+ * - Active Streak counts consecutive days with >= 1 scheduled habit completed (or Streak Shield).
+ * - Perfect Day Bonus & Perfect Days count strictly require 100% of scheduled habits completed.
+ * - Missed habits with 0 shields deduct penalty_coins (floor at 0), attributed to `effectiveDate = evaluatedDateKey`.
  */
 export function evaluateDailyRollover(params: {
   profile: UserProfile;
@@ -224,14 +292,15 @@ export function evaluateDailyRollover(params: {
     };
   }
 
-  const timestampLabel = `${evaluatedDateKey}, 23:59`;
+  const shortEvaluatedDate = formatRolloverDateLabel(evaluatedDateKey, profile.language);
+  const timestampLabel = `${shortEvaluatedDate}, 23:59`;
 
-  // CASE 1: Perfect Day!
+  // CASE 1: Perfect Day! (100% of scheduled habits completed)
   if (missedHabits.length === 0) {
     const dayEarnedCoins = completedHabits.reduce((sum, h) => sum + h.rewardCoins, 0);
     const bonusPercent = getPerfectDayBonusPercent(profile.level);
     const bonusCoins = Math.max(1, Math.round((dayEarnedCoins * bonusPercent) / 100));
-    const nextStreak = profile.currentStreak + 1;
+    const nextStreak = Math.max(1, profile.currentStreak);
 
     const updatedProfile: UserProfile = {
       ...profile,
@@ -243,10 +312,18 @@ export function evaluateDailyRollover(params: {
       lastRolloverDate: newDateKey,
     };
 
+    const perfectLabel =
+      profile.language === 'en'
+        ? `Perfect Day Bonus (+${bonusPercent}%) • ${shortEvaluatedDate}`
+        : profile.language === 'es'
+          ? `Bono Día Perfecto (+${bonusPercent}%) • ${shortEvaluatedDate}`
+          : `Bônus de Dia Perfeito (+${bonusPercent}%) • ${shortEvaluatedDate}`;
+
     const ledgerEntry: LedgerEntry = {
       id: makeUuid(),
-      label: `Bônus de Dia Perfeito (+${bonusPercent}%)`,
+      label: perfectLabel,
       timestampLabel,
+      effectiveDate: evaluatedDateKey,
       amount: bonusCoins,
       eventType: 'perfect_day',
     };
@@ -279,10 +356,18 @@ export function evaluateDailyRollover(params: {
       lastRolloverDate: newDateKey,
     };
 
+    const shieldLabel =
+      profile.language === 'en'
+        ? `Streak Shield used (${shortEvaluatedDate} rollover • ${missedHabits.length} missed)`
+        : profile.language === 'es'
+          ? `Escudo de Racha usado (cierre de ${shortEvaluatedDate} • ${missedHabits.length} pendiente${missedHabits.length > 1 ? 's' : ''})`
+          : `Escudo de Sequência usado (fechamento de ${shortEvaluatedDate} • ${missedHabits.length} pendente${missedHabits.length > 1 ? 's' : ''})`;
+
     const ledgerEntry: LedgerEntry = {
       id: makeUuid(),
-      label: `Escudo de Ofensiva usado (${missedHabits.length} pendente${missedHabits.length > 1 ? 's' : ''})`,
+      label: shieldLabel,
       timestampLabel,
+      effectiveDate: evaluatedDateKey,
       amount: 0,
       eventType: 'shield_used',
     };
@@ -309,23 +394,34 @@ export function evaluateDailyRollover(params: {
     };
   }
 
-  // CASE 3: Missed habits with 0 Streak Shields -> reset streak & apply coin penalties (floor at 0)
+  // CASE 3: Missed habits with 0 Streak Shields -> apply coin penalties (floor at 0).
+  // Active Streak is preserved if >= 1 habit was completed on the day; only resets to 0 on 0 completed habits.
   const rawPenaltyTotal = missedHabits.reduce((sum, h) => sum + Math.max(0, h.penaltyCoins), 0);
   const actualDeducted = Math.min(profile.coins, rawPenaltyTotal);
+  const nextStreak = completedHabits.length > 0 ? Math.max(1, profile.currentStreak) : 0;
 
   const updatedProfile: UserProfile = {
     ...profile,
     coins: Math.max(0, profile.coins - rawPenaltyTotal),
-    currentStreak: 0,
+    currentStreak: nextStreak,
+    bestStreak: Math.max(profile.bestStreak, nextStreak),
     lastRolloverDate: newDateKey,
   };
+
+  const penaltyPrefix =
+    profile.language === 'en'
+      ? `Penalty (${shortEvaluatedDate} rollover)`
+      : profile.language === 'es'
+        ? `Penalización (cierre de ${shortEvaluatedDate})`
+        : `Penalidade (fechamento de ${shortEvaluatedDate})`;
 
   const penaltyEntries: LedgerEntry[] = missedHabits
     .filter((h) => h.penaltyCoins > 0)
     .map((h) => ({
       id: makeUuid(),
-      label: `${h.title} (sem escudo)`,
+      label: `${penaltyPrefix} • ${h.title}`,
       timestampLabel,
+      effectiveDate: evaluatedDateKey,
       amount: -h.penaltyCoins,
       eventType: 'penalty' as const,
     }));
@@ -346,7 +442,7 @@ export function evaluateDailyRollover(params: {
       perfectDayBonusCoins: 0,
       totalPenaltyCoins: actualDeducted,
       shieldConsumed: false,
-      newStreak: 0,
+      newStreak: nextStreak,
       shieldsRemaining: 0,
     },
   };

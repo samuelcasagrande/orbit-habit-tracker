@@ -201,6 +201,9 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                           <img
                             src={item.src}
                             alt={item.labelPt}
+                            onError={(e) => {
+                              e.currentTarget.src = CLAY_ASSETS.orbitEmblem;
+                            }}
                             className="h-12 w-12 rounded-full object-cover bg-surface-container-high"
                           />
                         </span>

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { AppShell } from '../components/layout/AppShell';
 import { UserAvatar } from '../components/avatar/UserAvatar';
 import { HabitIconBadge } from '../components/habits/HabitIconBadge';
+import { ShieldInfoModal } from '../components/modals/ShieldInfoModal';
 import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
 import { CLAY_ASSETS } from '../assets/clay';
@@ -37,12 +38,37 @@ function getDailyGreetingIndex(total: number): number {
   return dayOfYear % total;
 }
 
+const PenaltyBadge: React.FC<{
+  amount: number;
+  onExplain: () => void;
+}> = ({ amount, onExplain }) => {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onExplain();
+      }}
+      title={t('home.penaltyTooltip')}
+      aria-label={t('home.penaltyTooltip')}
+      className="inline-flex items-center gap-0.5 rounded-full bg-error-container/30 border border-error/30 px-2 py-0.5 font-label text-label-sm text-error tabular-nums hover:bg-error-container/50 transition-colors"
+    >
+      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+        gpp_maybe
+      </span>
+      <span>-{amount}</span>
+    </button>
+  );
+};
+
 const TimerHabitCard: React.FC<{
   habit: Habit;
   onProgressTick: (id: string, elapsedSeconds: number) => void;
   onComplete: (id: string) => void;
   onEdit: (id: string) => void;
-}> = ({ habit, onProgressTick, onComplete, onEdit }) => {
+  onExplainPenalty: () => void;
+}> = ({ habit, onProgressTick, onComplete, onEdit, onExplainPenalty }) => {
   const { t } = useTranslation();
   const totalSeconds = Math.max(60, habit.targetValue * 60);
   const [running, setRunning] = useState(false);
@@ -164,9 +190,7 @@ const TimerHabitCard: React.FC<{
               />
             </span>
             {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
-              <span className="font-label text-label-sm text-error tabular-nums">
-                -{habit.penaltyCoins}
-              </span>
+              <PenaltyBadge amount={habit.penaltyCoins} onExplain={onExplainPenalty} />
             )}
           </div>
         </div>
@@ -237,29 +261,26 @@ const EpicQuestCard: React.FC<{
   formatNumber: (n: number) => string;
 }> = ({ quest, onToggleStep, onLogHours, onEdit, formatNumber }) => {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
 
   const steps = quest.steps ?? [];
   const doneSteps =
     quest.completionMode === 'hours'
       ? quest.currentValue
       : steps.filter((s) => s.isCompleted).length;
-  const totalSteps = quest.completionMode === 'hours' ? quest.targetValue : steps.length || quest.targetValue;
-  const currentStep = steps.find((s) => !s.isCompleted) ?? steps[steps.length - 1];
+  const totalSteps =
+    quest.completionMode === 'hours' ? quest.targetValue : steps.length || quest.targetValue;
   const pct = totalSteps > 0 ? Math.min(100, Math.round((doneSteps / totalSteps) * 100)) : 0;
-  const isFinished = doneSteps >= totalSteps;
+  const isFinished = totalSteps > 0 && doneSteps >= totalSteps;
 
-  const ratioText =
+  const progressSummary =
     quest.completionMode === 'hours'
-      ? t('home.hoursRatio', { done: doneSteps, total: totalSteps })
-      : quest.completionMode === 'milestones'
-        ? t('home.stepRatio', { done: isFinished ? totalSteps : doneSteps + 1, total: totalSteps })
-        : t('home.moduleRatio', { done: isFinished ? totalSteps : doneSteps + 1, total: totalSteps });
+      ? `${t('home.hoursRatio', { done: doneSteps, total: totalSteps })} • ${pct}%`
+      : `${t('home.epicStepsProgress', { done: doneSteps, total: totalSteps })} • ${pct}%`;
 
   return (
     <article
       className={`rounded-lg bg-surface-container border p-gutter-lg flex flex-col gap-gutter-md transition-colors ${
-        isFinished ? 'border-vitalidade/45' : 'border-criacao/35'
+        isFinished ? 'border-vitalidade/50' : 'border-criacao/35'
       }`}
     >
       <header className="flex items-center justify-between gap-gutter-sm">
@@ -267,16 +288,22 @@ const EpicQuestCard: React.FC<{
           {quest.iconSlug && quest.iconSlug !== 'orbit_default' && (
             <HabitIconBadge slug={quest.iconSlug} size={34} />
           )}
-          <h3 className="font-title text-title-md text-on-surface truncate">{quest.title}</h3>
+          <h3
+            className={`font-title text-title-md truncate ${
+              isFinished ? 'text-vitalidade' : 'text-on-surface'
+            }`}
+          >
+            {quest.title}
+          </h3>
           {isFinished && (
-            <span className="rounded-full bg-vitalidade-container px-2 py-0.5 font-label text-label-sm text-on-vitalidade-container">
+            <span className="shrink-0 rounded-full bg-vitalidade-container px-2 py-0.5 font-label text-label-sm text-on-vitalidade-container">
               100%
             </span>
           )}
         </div>
         <div className="flex items-center gap-gutter-xs shrink-0">
           <span className="font-label text-label-sm text-criacao tabular-nums">
-            {ratioText}
+            {progressSummary}
           </span>
           <button
             type="button"
@@ -289,9 +316,9 @@ const EpicQuestCard: React.FC<{
         </div>
       </header>
 
-      {/* Purple Progress Bar */}
+      {/* Purple Progress Bar (always visible) */}
       <div
-        className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden"
+        className="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden"
         role="progressbar"
         aria-valuenow={doneSteps}
         aria-valuemin={0}
@@ -301,9 +328,23 @@ const EpicQuestCard: React.FC<{
           className={`h-full rounded-full transition-[width] duration-surface-enter ${
             isFinished ? 'bg-vitalidade' : 'bg-criacao'
           }`}
-          style={{ width: `${Math.max(pct, doneSteps > 0 ? 6 : 0)}%` }}
+          style={{ width: `${doneSteps > 0 ? Math.max(pct, 6) : 0}%` }}
         />
       </div>
+
+      {/* Completion Celebration Banner */}
+      {isFinished && (
+        <div className="rounded-md bg-vitalidade-container/35 border border-vitalidade/40 px-3 py-2 flex items-center gap-2 text-vitalidade">
+          <span className="material-symbols-outlined material-symbols-filled text-title-md shrink-0">
+            celebration
+          </span>
+          <span className="font-label text-label-sm">
+            {t('home.epicCompletedBanner', {
+              amount: formatNumber(quest.completionBonusCoins ?? 0),
+            })}
+          </span>
+        </div>
+      )}
 
       {/* Mode 1: Accumulated Hours Session Logger */}
       {quest.completionMode === 'hours' ? (
@@ -329,106 +370,56 @@ const EpicQuestCard: React.FC<{
           </div>
         </div>
       ) : (
-        /* Mode 2 & 3: Modules / Custom Milestones Checklist */
-        currentStep && (
-          <div className="flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between gap-gutter-md rounded-md bg-surface-container-high border border-outline-variant p-gutter-md">
-              <div className="flex items-center gap-gutter-md min-w-0">
-                <button
-                  type="button"
-                  onClick={() => onToggleStep(quest.id, currentStep.id)}
-                  aria-label={`Concluir ${currentStep.title}`}
-                  className={`h-8 w-8 shrink-0 rounded-full border-2 border-criacao flex items-center justify-center text-criacao transition-colors duration-state-change hover:bg-criacao-container active:scale-95 ${
-                    currentStep.isCompleted ? 'bg-criacao-container' : ''
-                  }`}
-                >
+        /* Mode 2 & 3: Directly Interactive Steps / Modules Checklist */
+        steps.length > 0 && (
+          <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-0.5">
+            {steps.map((step) => (
+              <button
+                key={step.id}
+                type="button"
+                role="checkbox"
+                aria-checked={step.isCompleted}
+                onClick={() => onToggleStep(quest.id, step.id)}
+                className={`w-full flex items-center justify-between gap-gutter-sm rounded-md border px-gutter-md py-2.5 text-left transition-all active:scale-[0.99] ${
+                  step.isCompleted
+                    ? 'bg-surface-container-high/40 border-outline-variant/50 opacity-65'
+                    : 'bg-surface-container-high border-outline-variant hover:border-criacao/50'
+                }`}
+              >
+                <div className="flex items-center gap-gutter-sm min-w-0">
                   <span
-                    className={`material-symbols-outlined text-title-md transition-opacity ${
-                      currentStep.isCompleted ? 'opacity-100' : 'opacity-0'
+                    className={`h-6 w-6 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors ${
+                      step.isCompleted
+                        ? 'bg-criacao border-criacao text-on-criacao'
+                        : 'border-criacao/70 text-transparent'
                     }`}
                   >
-                    check
+                    <span className="material-symbols-outlined text-[15px]">check</span>
                   </span>
-                </button>
-                <div className="flex flex-col min-w-0">
                   <span
                     className={`font-body text-body-md truncate ${
-                      currentStep.isCompleted
+                      step.isCompleted
                         ? 'text-on-surface-variant line-through'
                         : 'text-on-surface'
                     }`}
                   >
-                    {currentStep.title}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-label text-label-sm text-moeda tabular-nums">
-                    +{currentStep.rewardCoins}
-                    <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
+                    {step.title}
                   </span>
                 </div>
-              </div>
-
-              {steps.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setExpanded((e) => !e)}
-                  aria-expanded={expanded}
-                  aria-label="Ver todas as etapas"
-                  className="h-8 w-8 shrink-0 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors"
+                <span
+                  className={`inline-flex items-center gap-1 font-label text-label-sm tabular-nums shrink-0 ${
+                    step.isCompleted ? 'text-on-surface-variant' : 'text-moeda'
+                  }`}
                 >
-                  <span className="material-symbols-outlined text-title-md">
-                    {expanded ? 'expand_less' : 'expand_more'}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {/* Expandable Full Checklist */}
-            <AnimatePresence initial={false}>
-              {expanded && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex flex-col gap-1.5 pt-1 max-h-56 overflow-y-auto pr-1">
-                    {steps.map((step) => (
-                      <button
-                        key={step.id}
-                        type="button"
-                        onClick={() => onToggleStep(quest.id, step.id)}
-                        className="w-full flex items-center justify-between gap-gutter-sm rounded-md bg-surface-container-high/70 border border-outline-variant/80 px-gutter-md py-2 text-left hover:border-criacao/40 transition-colors"
-                      >
-                        <div className="flex items-center gap-gutter-sm min-w-0">
-                          <span
-                            className={`material-symbols-outlined text-title-md ${
-                              step.isCompleted
-                                ? 'material-symbols-filled text-criacao'
-                                : 'text-on-surface-variant'
-                            }`}
-                          >
-                            {step.isCompleted ? 'check_circle' : 'radio_button_unchecked'}
-                          </span>
-                          <span
-                            className={`font-body text-body-sm truncate ${
-                              step.isCompleted
-                                ? 'text-on-surface-variant line-through'
-                                : 'text-on-surface'
-                            }`}
-                          >
-                            {step.title}
-                          </span>
-                        </div>
-                        <span className="font-label text-label-sm text-moeda tabular-nums shrink-0">
-                          +{step.rewardCoins}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  +{step.rewardCoins}
+                  <img
+                    src={CLAY_ASSETS.clayCoin}
+                    alt={t('currency')}
+                    className={`h-4 w-4 shrink-0 ${step.isCompleted ? 'grayscale opacity-65' : ''}`}
+                  />
+                </span>
+              </button>
+            ))}
           </div>
         )
       )}
@@ -470,9 +461,12 @@ export const HomeScreen: React.FC = () => {
     toggleEpicStep,
     logEpicHours,
     formatNumber,
+    showToast,
   } = useOrbit();
 
   const [showOtherDays, setShowOtherDays] = useState(false);
+  const [shieldModalOpen, setShieldModalOpen] = useState(false);
+  const explainPenalty = () => showToast(t('home.penaltyTooltip'));
 
   const todayKey = getLocalDateKey();
   const activeRecurringOrOneTime = habits.filter(
@@ -535,7 +529,7 @@ export const HomeScreen: React.FC = () => {
 
           {/* Chips: Streak Shield & Coin Balance */}
           <div className="flex items-center gap-gutter-sm">
-            <ShieldChip onClick={() => navigate('/perfil')} />
+            <ShieldChip onClick={() => setShieldModalOpen(true)} />
             <CoinChip onClick={() => navigate('/loja')} />
           </div>
         </div>
@@ -664,7 +658,7 @@ export const HomeScreen: React.FC = () => {
             {recurringHabits.map((habit) => {
               const attrStyle = ATTRIBUTE_STYLES[habit.attribute];
 
-              if (habit.completionMode === 'counter') {
+              if (habit.completionMode === 'counter' && habit.targetValue > 1) {
                 const ratioPct = Math.min(100, Math.round((habit.currentValue / habit.targetValue) * 100));
                 return (
                   <article
@@ -732,9 +726,7 @@ export const HomeScreen: React.FC = () => {
                             />
                           </span>
                           {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
-                            <span className="font-label text-label-sm text-error tabular-nums">
-                              -{habit.penaltyCoins}
-                            </span>
+                            <PenaltyBadge amount={habit.penaltyCoins} onExplain={explainPenalty} />
                           )}
                         </div>
                       </div>
@@ -789,6 +781,7 @@ export const HomeScreen: React.FC = () => {
                     onProgressTick={updateTimerProgress}
                     onComplete={completeTimerHabit}
                     onEdit={(id) => navigate(`/editar-habito/${id}`)}
+                    onExplainPenalty={explainPenalty}
                   />
                 );
               }
@@ -857,9 +850,7 @@ export const HomeScreen: React.FC = () => {
                           />
                         </span>
                         {habit.penaltyCoins > 0 && !habit.isCompletedToday && (
-                          <span className="font-label text-label-sm text-error tabular-nums">
-                            -{habit.penaltyCoins}
-                          </span>
+                          <PenaltyBadge amount={habit.penaltyCoins} onExplain={explainPenalty} />
                         )}
                         {(habit.schedule?.dueTime ?? habit.reminderTime) && (
                           <span className="inline-flex items-center gap-0.5 font-label text-label-sm text-on-surface-variant tabular-nums">
@@ -985,6 +976,8 @@ export const HomeScreen: React.FC = () => {
         </section>
         </div>
       </main>
+
+      <ShieldInfoModal open={shieldModalOpen} onClose={() => setShieldModalOpen(false)} />
     </AppShell>
   );
 };

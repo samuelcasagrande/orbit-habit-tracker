@@ -29,12 +29,14 @@ export const CoinChip: React.FC<CoinChipProps> = ({ onClick, className = '' }) =
 
 export const ShieldChip: React.FC<{ onClick?: () => void }> = ({ onClick }) => {
   const { profile } = useOrbit();
+  const { t } = useTranslation();
 
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`Escudo de Ofensiva: ${profile.streakShields}`}
+      aria-label={`${t('shieldModal.title')}: ${profile.streakShields}`}
+      title={t('shieldModal.title')}
       className="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-2.5 py-1.5 transition-colors duration-state-change hover:bg-ordem-container"
     >
       <img

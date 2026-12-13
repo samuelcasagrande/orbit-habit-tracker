@@ -163,6 +163,22 @@ export const VouchersScreen: React.FC = () => {
   const { t } = useTranslation();
   const { availableVouchers, historyVouchers, redeemVoucher, showToast } = useOrbit();
   const [activeTab, setActiveTab] = useState<'available' | 'history'>('available');
+  const [showHowItWorks, setShowHowItWorks] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('orbit_vouchers_guide_dismissed') !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const dismissHowItWorks = () => {
+    setShowHowItWorks(false);
+    try {
+      localStorage.setItem('orbit_vouchers_guide_dismissed', '1');
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   const handleActivate = (voucherId: string) => {
     const target = availableVouchers.find((v) => v.id === voucherId);
@@ -217,6 +233,47 @@ export const VouchersScreen: React.FC = () => {
 
       {/* Tab Contents */}
       <main className="flex-1 px-page-margin pb-28 lg:pb-12 flex flex-col gap-gutter-md">
+        {/* Subtle Dismissible / Re-openable Vouchers Guide Callout */}
+        {showHowItWorks ? (
+          <div className="rounded-lg bg-intelecto-container/25 border border-intelecto/30 px-gutter-md py-3 flex items-start justify-between gap-gutter-sm">
+            <div className="flex items-start gap-gutter-sm min-w-0">
+              <span
+                className="material-symbols-outlined text-title-md text-intelecto shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                info
+              </span>
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-label-sm text-on-surface">
+                  {t('vouchers.howItWorksTitle')}
+                </span>
+                <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                  {t('vouchers.howItWorksDesc')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissHowItWorks}
+              aria-label={t('common.close')}
+              className="h-7 w-7 shrink-0 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high flex items-center justify-center transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowHowItWorks(true)}
+            className="self-start inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant hover:text-intelecto transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              info
+            </span>
+            <span>{t('vouchers.howItWorksTitle')}</span>
+          </button>
+        )}
+
         {activeTab === 'available' ? (
           availableVouchers.length > 0 ? (
             <AnimatePresence mode="popLayout">

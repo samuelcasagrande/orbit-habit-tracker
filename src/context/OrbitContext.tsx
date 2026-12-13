@@ -340,6 +340,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           id: makeUuid(),
           label: ledgerLabel,
           timestampLabel: formatTimeNow(prev.profile.language),
+          effectiveDate: getLocalDateKey(),
           amount: coinDelta,
           eventType,
         };
@@ -932,6 +933,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         id: makeUuid(),
         label: target.title,
         timestampLabel: formatTimeNow(state.profile.language),
+        effectiveDate: getLocalDateKey(),
         amount: -target.costCoins,
         eventType: 'reward_purchase',
       };

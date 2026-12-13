@@ -164,6 +164,7 @@ export interface LedgerEntry {
   id: string;
   label: string;
   timestampLabel: string;
+  effectiveDate?: string; // Local YYYY-MM-DD this transaction belongs to
   amount: number;
   eventType:
     | 'habit'

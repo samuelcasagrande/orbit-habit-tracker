@@ -38,6 +38,16 @@ const DIFFICULTY_PRESETS: Record<
 
 const QUICK_MINUTES = [15, 30, 60];
 
+function normalizeDifficulty(raw?: string | null): Difficulty {
+  if (!raw) return 'medium';
+  const lower = raw.toLowerCase();
+  if (lower === 'easy' || lower === 'medium' || lower === 'hard' || lower === 'epic') {
+    return lower;
+  }
+  if (lower === 'extreme') return 'epic';
+  return 'medium';
+}
+
 export const NewHabitScreen: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -126,10 +136,46 @@ export const NewHabitScreen: React.FC = () => {
   );
 
   // Difficulty & Economy
-  const [difficulty, setDifficulty] = useState<Difficulty>(editingHabit?.difficulty ?? 'medium');
+  const [difficulty, setDifficulty] = useState<Difficulty>(() =>
+    normalizeDifficulty(editingHabit?.difficulty)
+  );
   const [rewardCoins, setRewardCoins] = useState(editingHabit?.rewardCoins ?? 10);
   const [penaltyCoins, setPenaltyCoins] = useState(editingHabit?.penaltyCoins ?? 5);
   const [completionBonus, setCompletionBonus] = useState(editingHabit?.completionBonusCoins ?? 500);
+
+  // Sync all form fields when editingHabit hydrates asynchronously or habitId changes
+  useEffect(() => {
+    if (!editingHabit) return;
+    setHabitType(editingHabit.type);
+    setTitle(editingHabit.title);
+    setAttribute(editingHabit.attribute);
+    setManualAttribute(true);
+    setSelectedIconSlug(editingHabit.iconSlug || DEFAULT_HABIT_ICON_SLUG);
+    setDifficulty(normalizeDifficulty(editingHabit.difficulty));
+    setRewardCoins(editingHabit.rewardCoins);
+    setPenaltyCoins(editingHabit.penaltyCoins);
+    setCompletionBonus(editingHabit.completionBonusCoins ?? 500);
+
+    if (editingHabit.type === 'recurring') {
+      setRecurringMode(editingHabit.completionMode as RecurringMode);
+      if (editingHabit.completionMode === 'counter') {
+        setCounterTarget(editingHabit.targetValue);
+        setCounterUnit(editingHabit.unit ?? 'copos');
+      } else if (editingHabit.completionMode === 'timer') {
+        setTimerMinutes(editingHabit.targetValue);
+      }
+      setSchedule(createDefaultSchedule(editingHabit));
+    } else {
+      setEpicTemplate(editingHabit.completionMode as EpicTemplate);
+      if (editingHabit.completionMode === 'modules') {
+        setModuleCount(editingHabit.targetValue);
+      } else if (editingHabit.completionMode === 'milestones' && editingHabit.steps?.length) {
+        setMilestones(editingHabit.steps.map((s) => s.title));
+      } else if (editingHabit.completionMode === 'hours') {
+        setTargetHours(editingHabit.targetValue);
+      }
+    }
+  }, [editingHabit]);
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
