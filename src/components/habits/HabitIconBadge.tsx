@@ -51,6 +51,9 @@ const SLUG_VISUAL_META: Record<
   journal_notebook: { materialIcon: 'edit_note', bg: 'bg-criacao-container/80', accent: 'text-criacao' },
 };
 
+const HABIT_STORAGE_BASE =
+  'https://hjnavoyfimeppnulkgzr.supabase.co/storage/v1/object/public/habit-icons';
+
 // Track failed remote image URLs in memory so missing storage files never render empty grey circles
 const failedUrls = new Set<string>();
 
@@ -64,10 +67,10 @@ export const HabitIconBadge: React.FC<HabitIconBadgeProps> = ({
   const resolvedSlug = slug || DEFAULT_HABIT_ICON_SLUG;
   const iconObj =
     icons.find((i) => i.slug === resolvedSlug) ??
-    FALLBACK_HABIT_ICONS.find((i) => i.slug === resolvedSlug) ??
-    FALLBACK_HABIT_ICONS[0];
+    FALLBACK_HABIT_ICONS.find((i) => i.slug === resolvedSlug);
 
-  const targetUrl = iconObj.image_url || '';
+  const targetUrl = iconObj?.image_url || `${HABIT_STORAGE_BASE}/${resolvedSlug}.webp`;
+  const altLabel = iconObj?.label || resolvedSlug.replace(/_/g, ' ');
   const [imgFailed, setImgFailed] = useState<boolean>(() => !targetUrl || failedUrls.has(targetUrl));
   const [imgLoaded, setImgLoaded] = useState<boolean>(false);
 
@@ -100,7 +103,7 @@ export const HabitIconBadge: React.FC<HabitIconBadgeProps> = ({
       {isDefaultSlug ? (
         <img
           src={CLAY_ASSETS.orbitEmblem}
-          alt={iconObj.label}
+          alt={altLabel}
           className={`h-full w-full ${innerRadius} object-cover`}
         />
       ) : (
@@ -117,14 +120,14 @@ export const HabitIconBadge: React.FC<HabitIconBadgeProps> = ({
       {canTryRemote && (
         <img
           src={targetUrl}
-          alt={iconObj.label}
+          alt={altLabel}
           onLoad={() => setImgLoaded(true)}
           onError={() => {
             failedUrls.add(targetUrl);
             setImgFailed(true);
             setImgLoaded(false);
           }}
-          className={`absolute inset-0 h-full w-full ${innerRadius} object-cover transition-opacity duration-150 ${
+          className={`absolute inset-0 h-full w-full ${innerRadius} object-contain p-0.5 transition-opacity duration-150 ${
             imgLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />

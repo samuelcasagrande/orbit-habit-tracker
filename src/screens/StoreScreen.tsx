@@ -4,14 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { AppShell } from '../components/layout/AppShell';
 import { CoinChip } from '../components/ui/EconomyChips';
 import { NewRewardSheet } from '../components/store/NewRewardSheet';
-import { CLAY_ASSETS, getRewardIconSrc } from '../assets/clay';
+import { RewardIconBadge } from '../components/store/RewardIconBadge';
+import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
 import { getRewardCooldownStatus } from '../engine/gamificationEngine';
+import { FALLBACK_REWARD_ICONS, fetchRewardIcons, type RewardIcon } from '../services/rewardIcons';
 import { RARITY_STYLES } from '../utils/gamification';
 import type { Reward } from '../types/orbit';
 
 interface RewardCardProps {
   reward: Reward;
+  rewardIcons: RewardIcon[];
   userCoins: number;
   variant: 'carousel' | 'grid';
   isFocused?: boolean;
@@ -24,6 +27,7 @@ interface RewardCardProps {
 
 const RewardCard: React.FC<RewardCardProps> = ({
   reward,
+  rewardIcons,
   userCoins,
   variant,
   isFocused = true,
@@ -100,12 +104,13 @@ const RewardCard: React.FC<RewardCardProps> = ({
       </div>
 
       {/* 3D Clay Reward Art (uniform 144x144 on all cards) */}
-      <div className="h-36 w-36 shrink-0 rounded-xl bg-surface-container-high border border-outline-variant p-1.5 overflow-hidden">
-        <img
-          src={getRewardIconSrc(reward.iconKey)}
+      <div className="h-36 w-36 shrink-0">
+        <RewardIconBadge
+          iconKey={reward.iconKey}
+          icons={rewardIcons}
           alt={reward.title}
-          draggable={false}
-          className="h-full w-full rounded-lg object-cover"
+          fillContainer
+          className="p-2"
         />
       </div>
 
@@ -213,6 +218,17 @@ export const StoreScreen: React.FC = () => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingReward, setEditingReward] = useState<Reward | null>(null);
+  const [rewardIcons, setRewardIcons] = useState<RewardIcon[]>(FALLBACK_REWARD_ICONS);
+
+  useEffect(() => {
+    let active = true;
+    fetchRewardIcons().then((list) => {
+      if (active && list.length > 0) setRewardIcons(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openCreateSheet = () => {
     setEditingReward(null);
@@ -297,10 +313,12 @@ export const StoreScreen: React.FC = () => {
         {pinnedGoal && (
           <section aria-label="Meta Fixada" className="px-page-margin">
             <article className="rounded-lg bg-surface-container border border-lendario/45 legendary-glow p-gutter-md flex items-center gap-gutter-md">
-              <img
-                src={getRewardIconSrc(pinnedGoal.iconKey)}
+              <RewardIconBadge
+                iconKey={pinnedGoal.iconKey}
+                icons={rewardIcons}
                 alt={pinnedGoal.title}
-                className="h-12 w-12 shrink-0 rounded-md object-cover border border-lendario/30"
+                size={48}
+                className="rounded-md border-lendario/30"
               />
               <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
                 <div className="flex items-center justify-between gap-gutter-xs">
@@ -435,6 +453,7 @@ export const StoreScreen: React.FC = () => {
                     <RewardCard
                       key={reward.id}
                       reward={reward}
+                      rewardIcons={rewardIcons}
                       userCoins={profile.coins}
                       variant="carousel"
                       isFocused={idx === safeIndex}
@@ -468,6 +487,7 @@ export const StoreScreen: React.FC = () => {
                   <RewardCard
                     key={reward.id}
                     reward={reward}
+                    rewardIcons={rewardIcons}
                     userCoins={profile.coins}
                     variant="grid"
                     onEdit={openEditSheet}

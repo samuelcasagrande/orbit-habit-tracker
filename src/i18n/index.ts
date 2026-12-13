@@ -415,6 +415,20 @@ const resources = {
         generalCategory: 'Geral',
         emptySearch: 'Nenhum ícone encontrado para essa busca.',
       },
+      rewardIcons: {
+        chooseIcon: 'Escolher ícone da recompensa',
+        modalTitle: 'Ícones de Recompensas',
+        searchPlaceholder: 'Buscar ícone (ex: pizza, cinema, tênis, viagem...)',
+        allCategories: 'Todos',
+        emptySearch: 'Nenhum ícone de recompensa encontrado.',
+        categories: {
+          food: 'Comida',
+          leisure: 'Lazer',
+          shopping: 'Compras',
+          experience: 'Experiências',
+          general: 'Geral',
+        },
+      },
       schedule: {
         sectionTitle: 'Data e Recorrência',
         today: 'Hoje',
@@ -920,6 +934,20 @@ const resources = {
         generalCategory: 'General',
         emptySearch: 'No icons matched your search.',
       },
+      rewardIcons: {
+        chooseIcon: 'Choose reward icon',
+        modalTitle: 'Reward Icon Library',
+        searchPlaceholder: 'Search icons (e.g. pizza, movie, trip, shoes...)',
+        allCategories: 'All',
+        emptySearch: 'No reward icons matched your search.',
+        categories: {
+          food: 'Food',
+          leisure: 'Leisure',
+          shopping: 'Shopping',
+          experience: 'Experiences',
+          general: 'General',
+        },
+      },
       schedule: {
         sectionTitle: 'Date & Recurrence',
         today: 'Today',
@@ -1424,6 +1452,20 @@ const resources = {
         allCategories: 'Todos',
         generalCategory: 'General',
         emptySearch: 'No se encontraron íconos para esta búsqueda.',
+      },
+      rewardIcons: {
+        chooseIcon: 'Elegir ícono de la recompensa',
+        modalTitle: 'Íconos de Recompensas',
+        searchPlaceholder: 'Buscar ícono (ej: pizza, cine, viaje, ropa...)',
+        allCategories: 'Todos',
+        emptySearch: 'No se encontraron íconos de recompensa.',
+        categories: {
+          food: 'Comida',
+          leisure: 'Ocio',
+          shopping: 'Compras',
+          experience: 'Experiencias',
+          general: 'General',
+        },
       },
       schedule: {
         sectionTitle: 'Fecha y Recurrencia',

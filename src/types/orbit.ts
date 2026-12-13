@@ -12,15 +12,7 @@ export type Difficulty = 'easy' | 'medium' | 'hard' | 'epic';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
-export type RewardIconKey =
-  | 'icecream'
-  | 'milkshake'
-  | 'pizza'
-  | 'gamepad'
-  | 'ticket'
-  | 'coffee'
-  | 'book'
-  | 'suitcase';
+export type RewardIconKey = string;
 
 export type UserGender = 'male' | 'female' | 'other';
 

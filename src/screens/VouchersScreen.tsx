@@ -1,17 +1,19 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../components/layout/AppShell';
 import { CoinChip } from '../components/ui/EconomyChips';
-import { getRewardIconSrc } from '../assets/clay';
+import { RewardIconBadge } from '../components/store/RewardIconBadge';
 import { useOrbit } from '../context/OrbitContext';
 import { computeVoucherDaysLeft } from '../engine/gamificationEngine';
+import { FALLBACK_REWARD_ICONS, fetchRewardIcons, type RewardIcon } from '../services/rewardIcons';
 import type { AvailableVoucher } from '../types/orbit';
 
 const SlideToRedeemCard: React.FC<{
   voucher: AvailableVoucher;
+  rewardIcons: RewardIcon[];
   onActivate: (id: string) => void;
-}> = ({ voucher, onActivate }) => {
+}> = ({ voucher, rewardIcons, onActivate }) => {
   const { t } = useTranslation();
   const trackRef = useRef<HTMLDivElement>(null);
   const [maxSlide, setMaxSlide] = useState(240);
@@ -75,10 +77,12 @@ const SlideToRedeemCard: React.FC<{
       }`}
     >
       <div className="flex items-center gap-gutter-md">
-        <img
-          src={getRewardIconSrc(voucher.iconKey)}
+        <RewardIconBadge
+          iconKey={voucher.iconKey}
+          icons={rewardIcons}
           alt={voucher.title}
-          className="h-14 w-14 shrink-0 rounded-md object-cover border border-outline-variant"
+          size={56}
+          className="rounded-md"
         />
         <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
           <h2 className="font-title text-title-md text-on-surface">{voucher.title}</h2>
@@ -163,6 +167,7 @@ export const VouchersScreen: React.FC = () => {
   const { t } = useTranslation();
   const { availableVouchers, historyVouchers, redeemVoucher, showToast } = useOrbit();
   const [activeTab, setActiveTab] = useState<'available' | 'history'>('available');
+  const [rewardIcons, setRewardIcons] = useState<RewardIcon[]>(FALLBACK_REWARD_ICONS);
   const [showHowItWorks, setShowHowItWorks] = useState<boolean>(() => {
     try {
       return localStorage.getItem('orbit_vouchers_guide_dismissed') !== '1';
@@ -170,6 +175,16 @@ export const VouchersScreen: React.FC = () => {
       return true;
     }
   });
+
+  useEffect(() => {
+    let active = true;
+    fetchRewardIcons().then((list) => {
+      if (active && list.length > 0) setRewardIcons(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const dismissHowItWorks = () => {
     setShowHowItWorks(false);
@@ -281,6 +296,7 @@ export const VouchersScreen: React.FC = () => {
                 <SlideToRedeemCard
                   key={voucher.id}
                   voucher={voucher}
+                  rewardIcons={rewardIcons}
                   onActivate={handleActivate}
                 />
               ))}
@@ -302,10 +318,12 @@ export const VouchersScreen: React.FC = () => {
               className="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex items-center justify-between gap-gutter-md"
             >
               <div className="flex items-center gap-gutter-md min-w-0">
-                <img
-                  src={getRewardIconSrc(item.iconKey)}
+                <RewardIconBadge
+                  iconKey={item.iconKey}
+                  icons={rewardIcons}
                   alt={item.title}
-                  className="h-12 w-12 shrink-0 rounded-md object-cover border border-outline-variant"
+                  size={48}
+                  className="rounded-md"
                 />
                 <div className="flex flex-col gap-gutter-xs min-w-0">
                   <h2 className="font-title text-title-md text-on-surface truncate">
