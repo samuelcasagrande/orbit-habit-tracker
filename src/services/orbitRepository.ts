@@ -16,6 +16,7 @@ import type {
   AvailableVoucher,
   Difficulty,
   Habit,
+  HabitLogRecord,
   HabitStep,
   HistoryVoucher,
   Language,
@@ -31,6 +32,7 @@ export interface HydratedOrbitData {
   profile: UserProfile;
   habits: Habit[];
   rolloverHabits?: Habit[];
+  habitLogs: HabitLogRecord[];
   rewards: Reward[];
   availableVouchers: AvailableVoucher[];
   historyVouchers: HistoryVoucher[];
@@ -108,9 +110,9 @@ export async function fetchUserOrbitState(
   if (!supabase) return null;
 
   const todayKey = getLocalDateKey();
-  const sixtyDaysAgo = new Date();
-  sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-  const sixtyDaysKey = getLocalDateKey(sixtyDaysAgo);
+  const lookbackDate = new Date();
+  lookbackDate.setDate(lookbackDate.getDate() - 180);
+  const lookbackKey = getLocalDateKey(lookbackDate);
 
   const [
     profileRes,
@@ -137,7 +139,8 @@ export async function fetchUserOrbitState(
       .from('habit_logs')
       .select('*')
       .eq('user_id', userId)
-      .gte('log_date', sixtyDaysKey),
+      .gte('log_date', lookbackKey)
+      .order('log_date', { ascending: false }),
     supabase
       .from('rewards')
       .select('*')
@@ -155,7 +158,7 @@ export async function fetchUserOrbitState(
       .eq('user_id', userId)
       .order('effective_date', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(60),
+      .limit(250),
   ]);
 
   // Ensure profile row exists if trigger hadn't fired yet
@@ -283,6 +286,7 @@ export async function fetchUserOrbitState(
       isCompletedToday,
       xpAwardedToday: isCompletedToday,
       steps: isEpic && row.completion_mode !== 'hours' ? steps : undefined,
+      createdAt: row.created_at ? getLocalDateKey(new Date(row.created_at)) : undefined,
     };
   };
 
@@ -397,10 +401,20 @@ export async function fetchUserOrbitState(
   const recurringCount = habits.filter((h) => h.type === 'recurring').length;
   const heatmapCells = buildHeatmapFromLogs(allLogs, recurringCount);
 
+  const habitLogs: HabitLogRecord[] = allLogs.map((row) => ({
+    id: row.id ?? `${row.habit_id}-${row.log_date}`,
+    habitId: row.habit_id,
+    logDate: String(row.log_date),
+    progressValue: Number(row.progress_value ?? 0),
+    isCompleted: Boolean(row.is_completed),
+    completedAt: row.completed_at ?? null,
+  }));
+
   return {
     profile,
     habits,
     rolloverHabits,
+    habitLogs,
     rewards,
     availableVouchers,
     historyVouchers,

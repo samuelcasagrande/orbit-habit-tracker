@@ -1,6 +1,7 @@
 import type {
   AvailableVoucher,
   Habit,
+  HabitLogRecord,
   HistoryVoucher,
   LedgerEntry,
   Reward,
@@ -306,11 +307,45 @@ export const INITIAL_HISTORY_VOUCHERS: HistoryVoucher[] = [
   },
 ];
 
+function daysFromNowDateKey(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return getLocalDateKey(d);
+}
+
+export const INITIAL_HABIT_LOGS: HabitLogRecord[] = (() => {
+  const logs: HabitLogRecord[] = [];
+  const demoSchedules: { habitId: string; target: number; missedOffsets: number[] }[] = [
+    { habitId: 'habit-brush-teeth', target: 1, missedOffsets: [4, 11] },
+    { habitId: 'habit-drink-water', target: 8, missedOffsets: [1, 3, 6, 9] },
+    { habitId: 'habit-practice-3d', target: 30, missedOffsets: [2, 5, 8, 12] },
+    { habitId: 'habit-read-pages', target: 1, missedOffsets: [3, 7] },
+    { habitId: 'habit-desk-reset', target: 1, missedOffsets: [2, 6, 10] },
+    { habitId: 'habit-stretch', target: 1, missedOffsets: [5, 11] },
+  ];
+  for (const item of demoSchedules) {
+    for (let offset = 1; offset <= 14; offset += 1) {
+      if (item.missedOffsets.includes(offset)) continue;
+      const dateKey = daysFromNowDateKey(-offset);
+      logs.push({
+        id: `demo-log-${item.habitId}-${dateKey}`,
+        habitId: item.habitId,
+        logDate: dateKey,
+        progressValue: item.target,
+        isCompleted: true,
+        completedAt: daysFromNowIso(-offset),
+      });
+    }
+  }
+  return logs;
+})();
+
 export const INITIAL_LEDGER: LedgerEntry[] = [
   {
     id: 'l-1',
     label: 'Praticar 3D',
     timestampLabel: 'Hoje, 14:20',
+    effectiveDate: daysFromNowDateKey(0),
     amount: 25,
     eventType: 'habit',
   },
@@ -318,13 +353,15 @@ export const INITIAL_LEDGER: LedgerEntry[] = [
     id: 'l-2',
     label: 'Bônus de Dia Perfeito',
     timestampLabel: 'Ontem, 23:59',
+    effectiveDate: daysFromNowDateKey(-1),
     amount: 34,
     eventType: 'perfect_day',
   },
   {
     id: 'l-3',
-    label: 'Beber água (sem escudo)',
+    label: 'Penalidade (fechamento) • Beber água',
     timestampLabel: 'Ontem, 23:59',
+    effectiveDate: daysFromNowDateKey(-1),
     amount: -5,
     eventType: 'penalty',
   },

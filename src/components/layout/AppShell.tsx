@@ -27,6 +27,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
   showBottomNav = true,
   showFab = false,
+  fullWidthContent = false,
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -212,7 +213,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Content Area (Mobile-first max-w-md centered, expands cleanly on lg+) */}
       <div className="flex-1 min-w-0 bg-surface gemini-top-glow relative flex flex-col">
-        <div className="w-full max-w-md lg:max-w-4xl mx-auto flex-1 flex flex-col relative">
+        <div
+          className={`w-full max-w-md ${
+            fullWidthContent ? 'lg:max-w-6xl' : 'lg:max-w-4xl'
+          } mx-auto flex-1 flex flex-col relative`}
+        >
           <OfflineBanner />
           {children}
         </div>

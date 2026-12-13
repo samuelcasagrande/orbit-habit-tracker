@@ -4,6 +4,7 @@ import {
   HEATMAP_CELLS,
   INITIAL_AVAILABLE_VOUCHERS,
   INITIAL_HABITS,
+  INITIAL_HABIT_LOGS,
   INITIAL_HISTORY_VOUCHERS,
   INITIAL_LEDGER,
   INITIAL_PROFILE,
@@ -43,6 +44,7 @@ import type {
   AvailableVoucher,
   AvatarConfig,
   Habit,
+  HabitLogRecord,
   HistoryVoucher,
   Language,
   LedgerEntry,
@@ -69,11 +71,36 @@ function makeUuid(): string {
 interface PersistedOrbitState {
   profile: UserProfile;
   habits: Habit[];
+  habitLogs: HabitLogRecord[];
   rewards: Reward[];
   availableVouchers: AvailableVoucher[];
   historyVouchers: HistoryVoucher[];
   ledger: LedgerEntry[];
   heatmapCells: number[];
+}
+
+function upsertLocalHabitLog(
+  logs: HabitLogRecord[],
+  habitId: string,
+  progressValue: number,
+  isCompleted: boolean,
+  logDate: string = getLocalDateKey()
+): HabitLogRecord[] {
+  const existingIdx = logs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
+  const nextEntry: HabitLogRecord = {
+    id: existingIdx >= 0 ? logs[existingIdx].id : makeUuid(),
+    habitId,
+    logDate,
+    progressValue,
+    isCompleted,
+    completedAt: isCompleted ? new Date().toISOString() : null,
+  };
+  if (existingIdx >= 0) {
+    const copy = [...logs];
+    copy[existingIdx] = nextEntry;
+    return copy;
+  }
+  return [nextEntry, ...logs];
 }
 
 function loadLocalDemoState(defaultLang: Language): PersistedOrbitState {
@@ -91,6 +118,7 @@ function loadLocalDemoState(defaultLang: Language): PersistedOrbitState {
               language: defaultLang,
             },
             habits: parsed.habits,
+            habitLogs: Array.isArray(parsed.habitLogs) ? parsed.habitLogs : INITIAL_HABIT_LOGS,
             rewards: parsed.rewards,
             availableVouchers: parsed.availableVouchers ?? INITIAL_AVAILABLE_VOUCHERS,
             historyVouchers: parsed.historyVouchers ?? INITIAL_HISTORY_VOUCHERS,
@@ -107,6 +135,7 @@ function loadLocalDemoState(defaultLang: Language): PersistedOrbitState {
   return {
     profile: { ...INITIAL_PROFILE, language: defaultLang },
     habits: INITIAL_HABITS,
+    habitLogs: INITIAL_HABIT_LOGS,
     rewards: INITIAL_REWARDS,
     availableVouchers: INITIAL_AVAILABLE_VOUCHERS,
     historyVouchers: INITIAL_HISTORY_VOUCHERS,
@@ -132,6 +161,7 @@ function formatTimeNow(lang: Language): string {
 interface OrbitContextValue {
   profile: UserProfile;
   habits: Habit[];
+  habitLogs: HabitLogRecord[];
   rewards: Reward[];
   availableVouchers: AvailableVoucher[];
   historyVouchers: HistoryVoucher[];
@@ -384,8 +414,10 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : h
         );
 
+        const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, nextVal, nextDone);
+
         const { nextState, createdLedger } = applyEconomyUpdate(
-          { ...prev, habits: updatedHabits },
+          { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: nextDone ? target.rewardCoins : -target.rewardCoins,
             xpGain,
@@ -435,13 +467,15 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : h
         );
 
+        const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, nextVal, nowDone);
+
         if (!justCompleted) {
           if (cloudUserId) void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, false);
-          return { ...prev, habits: updatedHabits };
+          return { ...prev, habits: updatedHabits, habitLogs: updatedLogs };
         }
 
         const { nextState, createdLedger } = applyEconomyUpdate(
-          { ...prev, habits: updatedHabits },
+          { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: target.rewardCoins,
             xpGain: shouldAwardXp ? getHabitXpForDifficulty(target.difficulty) : 0,
@@ -489,9 +523,11 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : h
         );
 
+        const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, nextVal, stillCompleted);
+
         if (wasCompleted && !stillCompleted) {
           const { nextState, createdLedger } = applyEconomyUpdate(
-            { ...prev, habits: updatedHabits },
+            { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
             {
               coinDelta: -target.rewardCoins,
               xpGain: 0,
@@ -512,7 +548,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         if (cloudUserId) void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, stillCompleted);
-        return { ...prev, habits: updatedHabits };
+        return { ...prev, habits: updatedHabits, habitLogs: updatedLogs };
       });
     },
     [applyEconomyUpdate, cloudUserId]
@@ -549,8 +585,10 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : h
         );
 
+        const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, target.targetValue, true);
+
         const { nextState, createdLedger } = applyEconomyUpdate(
-          { ...prev, habits: updatedHabits },
+          { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: target.rewardCoins,
             xpGain: shouldAwardXp ? getHabitXpForDifficulty(target.difficulty) : 0,
@@ -684,9 +722,11 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : h
         );
 
+        const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, nextValue, reached100);
+
         const createdLedgers: LedgerEntry[] = [];
         const stepUpdate = applyEconomyUpdate(
-          { ...prev, habits: updatedHabits },
+          { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: proportionalCoins,
             xpGain: proportionalXp,
@@ -733,6 +773,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         xpAwardedToday: false,
         completionBonusClaimed: false,
         timerElapsedSeconds: 0,
+        createdAt: getLocalDateKey(),
         steps: habit.steps?.map((s) => ({ ...s, id: makeUuid() })),
       };
       setState((prev) => ({
@@ -1101,6 +1142,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setState({
       profile: { ...INITIAL_PROFILE, language: state.profile.language },
       habits: INITIAL_HABITS,
+      habitLogs: INITIAL_HABIT_LOGS,
       rewards: INITIAL_REWARDS,
       availableVouchers: INITIAL_AVAILABLE_VOUCHERS,
       historyVouchers: INITIAL_HISTORY_VOUCHERS,
@@ -1144,6 +1186,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     () => ({
       profile: state.profile,
       habits: state.habits,
+      habitLogs: state.habitLogs,
       rewards: state.rewards,
       availableVouchers: state.availableVouchers,
       historyVouchers: state.historyVouchers,

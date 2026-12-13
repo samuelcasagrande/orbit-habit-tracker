@@ -10,6 +10,193 @@ import { getRewardCooldownStatus } from '../engine/gamificationEngine';
 import { RARITY_STYLES } from '../utils/gamification';
 import type { Reward } from '../types/orbit';
 
+interface RewardCardProps {
+  reward: Reward;
+  userCoins: number;
+  variant: 'carousel' | 'grid';
+  isFocused?: boolean;
+  onFocus?: () => void;
+  onEdit: (reward: Reward) => void;
+  onPin: (reward: Reward) => void;
+  onRedeem: (rewardId: string, title: string) => void;
+  formatNumber: (n: number) => string;
+}
+
+const RewardCard: React.FC<RewardCardProps> = ({
+  reward,
+  userCoins,
+  variant,
+  isFocused = true,
+  onFocus,
+  onEdit,
+  onPin,
+  onRedeem,
+  formatNumber,
+}) => {
+  const { t } = useTranslation();
+  const rarityStyle = RARITY_STYLES[reward.rarity];
+  const canAfford = userCoins >= reward.costCoins;
+  const missing = Math.max(0, reward.costCoins - userCoins);
+  const pct = Math.min(100, Math.round((userCoins / reward.costCoins) * 100));
+  const cooldown = getRewardCooldownStatus(reward);
+
+  const isBlockedByCooldown = !cooldown.canPurchase;
+  const canRedeemNow = canAfford && cooldown.canPurchase;
+  const isGrid = variant === 'grid';
+
+  return (
+    <article
+      onClick={() => {
+        if (!isGrid && !isFocused && onFocus) onFocus();
+      }}
+      className={`${
+        isGrid ? 'w-full' : 'w-[264px] shrink-0'
+      } h-[416px] rounded-xl bg-surface-container border p-gutter-lg flex flex-col items-center justify-between origin-center will-change-transform transition-[transform,opacity,border-color,box-shadow] duration-200 ease-out ${
+        isGrid
+          ? `${rarityStyle.border} opacity-100 hover:shadow-[0_0_24px_rgba(96,165,250,0.16)]`
+          : isFocused
+            ? `${rarityStyle.border} opacity-100 scale-100 shadow-[0_0_24px_rgba(96,165,250,0.18)]`
+            : 'border-outline-variant opacity-60 scale-[0.88] cursor-pointer'
+      }`}
+    >
+      {/* Top Row: Edit Button + Rarity + Pin Button (fixed slot) */}
+      <div className="w-full h-7 shrink-0 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(reward);
+          }}
+          aria-label={t('store.editReward')}
+          title={t('store.editReward')}
+          className="h-7 w-7 rounded-full bg-surface-container-high text-on-surface-variant hover:text-intelecto flex items-center justify-center transition-colors"
+        >
+          <span className="material-symbols-outlined text-body-md">edit</span>
+        </button>
+        <span className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}>
+          {t(`rarity.${reward.rarity}`)}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPin(reward);
+          }}
+          aria-label={reward.isPinned ? t('store.pinned') : t('store.pinGoal')}
+          className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
+            reward.isPinned
+              ? 'bg-lendario-container text-lendario'
+              : 'bg-surface-container-high text-on-surface-variant hover:text-lendario'
+          }`}
+        >
+          <span
+            className={`material-symbols-outlined text-body-md ${
+              reward.isPinned ? 'material-symbols-filled' : ''
+            }`}
+          >
+            flag
+          </span>
+        </button>
+      </div>
+
+      {/* 3D Clay Reward Art (uniform 144x144 on all cards) */}
+      <div className="h-36 w-36 shrink-0 rounded-xl bg-surface-container-high border border-outline-variant p-1.5 overflow-hidden">
+        <img
+          src={getRewardIconSrc(reward.iconKey)}
+          alt={reward.title}
+          draggable={false}
+          className="h-full w-full rounded-lg object-cover"
+        />
+      </div>
+
+      {/* Details + Price + Limit / Cooldown / Progress (all fixed-height slots) */}
+      <div className="w-full flex flex-col items-center gap-1.5">
+        {/* Fixed 2-line title container — identical font size across active & inactive cards */}
+        <div className="w-full h-[3.25rem] flex items-center justify-center px-1">
+          <h3 className="font-headline text-headline-md leading-snug text-on-surface text-center line-clamp-2">
+            {reward.title}
+          </h3>
+        </div>
+
+        <span className="h-8 inline-flex items-center gap-1.5 rounded-full bg-moeda-container border border-moeda/30 px-3.5 py-1 font-label text-label-lg text-on-moeda-container tabular-nums shrink-0">
+          {formatNumber(reward.costCoins)}
+          <img
+            src={CLAY_ASSETS.clayCoin}
+            alt={t('currency')}
+            className="h-5 w-5 shrink-0"
+          />
+        </span>
+
+        {/* Reserved consistent metadata/progress slot */}
+        <div className="w-full h-9 flex flex-col items-center justify-center">
+          {isBlockedByCooldown ? (
+            <p className="font-label text-label-sm text-lendario text-center leading-tight line-clamp-2 tabular-nums">
+              {cooldown.reason === 'one_time_claimed'
+                ? t('store.oneTimeClaimed')
+                : t('store.weeklyLimitReached', {
+                    used: cooldown.usedThisWeek,
+                    limit: reward.weeklyLimit,
+                  })}
+            </p>
+          ) : canAfford ? (
+            <p className="font-body text-body-sm text-on-surface-variant text-center leading-tight line-clamp-2 tabular-nums">
+              {reward.weeklyLimit
+                ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
+                : reward.isRecurring
+                  ? t('store.unlimited')
+                  : t('store.oneTimeOnly')}
+            </p>
+          ) : (
+            <div className="w-full flex flex-col items-center gap-1">
+              <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${rarityStyle.bar}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <span className="font-body text-body-sm text-on-surface-variant leading-none tabular-nums">
+                {pct}%
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Redeem Button (fixed h-12 slot) */}
+      {canRedeemNow ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRedeem(reward.id, reward.title);
+          }}
+          className={`w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full px-4 font-label text-label-lg transition-colors duration-state-change active:scale-[0.98] ${
+            isGrid || isFocused
+              ? 'bg-primary text-on-primary hover:bg-intelecto'
+              : 'bg-surface-container-high text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          {isGrid || isFocused ? t('store.redeemNow') : t('store.redeem')}
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled
+          className="w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full bg-surface-container-high px-3 font-label text-[12px] sm:text-[13px] leading-tight text-center text-on-surface-variant opacity-65 cursor-not-allowed tabular-nums"
+        >
+          <span className="line-clamp-2">
+            {isBlockedByCooldown
+              ? cooldown.reason === 'one_time_claimed'
+                ? t('store.oneTimeClaimedBtn')
+                : t('store.cooldownBtn')
+              : t('store.missingButton', { amount: formatNumber(missing) })}
+          </span>
+        </button>
+      )}
+    </article>
+  );
+};
+
 export const StoreScreen: React.FC = () => {
   const { t } = useTranslation();
   const { profile, rewards, pinReward, purchaseReward, formatNumber, showToast } = useOrbit();
@@ -66,7 +253,7 @@ export const StoreScreen: React.FC = () => {
   const handlePrev = () => setActiveIndex((i) => Math.max(0, i - 1));
   const handleNext = () => setActiveIndex((i) => Math.min(sortedRewards.length - 1, i + 1));
 
-  // Keyboard arrow navigation for desktop carousel review
+  // Keyboard arrow navigation for carousel view
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (sheetOpen) return;
@@ -76,6 +263,11 @@ export const StoreScreen: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [sheetOpen, sortedRewards.length]);
+
+  const handlePinReward = (reward: Reward) => {
+    pinReward(reward.id);
+    showToast(t('store.pinnedToast', { title: reward.title }));
+  };
 
   const handlePurchase = (rewardId: string, title: string) => {
     const result = purchaseReward(rewardId);
@@ -92,7 +284,7 @@ export const StoreScreen: React.FC = () => {
   };
 
   return (
-    <AppShell showBottomNav>
+    <AppShell showBottomNav fullWidthContent>
       {/* Header */}
       <header className="px-page-margin pt-gutter-xl pb-gutter-md flex items-center justify-between gap-gutter-md">
         <h1 className="font-headline text-headline-lg text-on-surface">{t('store.title')}</h1>
@@ -155,13 +347,15 @@ export const StoreScreen: React.FC = () => {
           </section>
         )}
 
-        {/* Main Showcase: BK-Club-Style Horizontal Swipeable Card Carousel */}
-        <section aria-label="Recompensas disponíveis" className="flex flex-col gap-gutter-md overflow-hidden">
-          <div className="px-page-margin flex items-center justify-between">
+        {/* Main Showcase: Carousel on Mobile/Tablet (< lg), Responsive Grid on Desktop (lg+) */}
+        <section aria-label="Recompensas disponíveis" className="flex flex-col gap-gutter-md overflow-hidden lg:overflow-visible">
+          <div className="px-page-margin flex items-center justify-between gap-3">
             <h2 className="font-headline text-headline-md text-on-surface">
               {t('store.highlights')}
             </h2>
-            <div className="flex items-center gap-gutter-xs">
+
+            {/* Mobile/Tablet Carousel Arrows */}
+            <div className="flex lg:hidden items-center gap-gutter-xs">
               <button
                 type="button"
                 onClick={handlePrev}
@@ -181,9 +375,20 @@ export const StoreScreen: React.FC = () => {
                 <span className="material-symbols-outlined text-title-md">chevron_right</span>
               </button>
             </div>
+
+            {/* Desktop Quick Create Reward Button */}
+            <button
+              type="button"
+              onClick={openCreateSheet}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-surface-container border border-outline-variant px-4 py-2 text-intelecto font-label text-label-sm hover:bg-surface-container-high transition-colors"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                add
+              </span>
+              <span>{t('store.createReward')}</span>
+            </button>
           </div>
 
-          {/* Swipeable Carousel Viewport — Locked height eliminates vertical jumping */}
           {sortedRewards.length === 0 ? (
             <div className="px-page-margin">
               <div className="rounded-xl bg-surface-container border border-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
@@ -196,209 +401,84 @@ export const StoreScreen: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="relative w-full h-[448px] overflow-hidden">
-              <motion.div
-                drag="x"
-                dragMomentum={false}
-                dragConstraints={{
-                  left: trackMinX,
-                  right: trackMaxX,
-                }}
-                dragElastic={0.22}
-                style={{ x: trackX }}
-                onDragEnd={(_, info) => {
-                  if ((info.offset.x < -38 || info.velocity.x < -250) && safeIndex < sortedRewards.length - 1) {
-                    handleNext();
-                  } else if ((info.offset.x > 38 || info.velocity.x > 250) && safeIndex > 0) {
-                    handlePrev();
-                  } else {
-                    animate(trackX, targetX, {
-                      type: 'spring',
-                      stiffness: 300,
-                      damping: 30,
-                    });
-                  }
-                }}
-                className="absolute left-1/2 top-4 flex items-center gap-3 cursor-grab active:cursor-grabbing select-none"
-              >
-                {sortedRewards.map((reward, idx) => {
-                  const isFocused = idx === safeIndex;
-                  const rarityStyle = RARITY_STYLES[reward.rarity];
-                  const canAfford = profile.coins >= reward.costCoins;
-                  const missing = Math.max(0, reward.costCoins - profile.coins);
-                  const pct = Math.min(100, Math.round((profile.coins / reward.costCoins) * 100));
-                  const cooldown = getRewardCooldownStatus(reward);
-
-                  const isBlockedByCooldown = !cooldown.canPurchase;
-                  const canRedeemNow = canAfford && cooldown.canPurchase;
-
-                  return (
-                    <article
+            <>
+              {/* Mobile & Tablet (< lg): Swipeable Horizontal Carousel */}
+              <div className="lg:hidden relative w-full h-[448px] overflow-hidden">
+                <motion.div
+                  drag="x"
+                  dragMomentum={false}
+                  dragConstraints={{
+                    left: trackMinX,
+                    right: trackMaxX,
+                  }}
+                  dragElastic={0.22}
+                  style={{ x: trackX }}
+                  onDragEnd={(_, info) => {
+                    if (
+                      (info.offset.x < -38 || info.velocity.x < -250) &&
+                      safeIndex < sortedRewards.length - 1
+                    ) {
+                      handleNext();
+                    } else if ((info.offset.x > 38 || info.velocity.x > 250) && safeIndex > 0) {
+                      handlePrev();
+                    } else {
+                      animate(trackX, targetX, {
+                        type: 'spring',
+                        stiffness: 300,
+                        damping: 30,
+                      });
+                    }
+                  }}
+                  className="absolute left-1/2 top-4 flex items-center gap-3 cursor-grab active:cursor-grabbing select-none"
+                >
+                  {sortedRewards.map((reward, idx) => (
+                    <RewardCard
                       key={reward.id}
-                      onClick={() => {
-                        if (!isFocused) setActiveIndex(idx);
-                      }}
-                      className={`w-[264px] h-[416px] shrink-0 rounded-xl bg-surface-container border p-gutter-lg flex flex-col items-center justify-between origin-center will-change-transform transition-[transform,opacity,border-color,box-shadow] duration-200 ease-out ${
-                        isFocused
-                          ? `${rarityStyle.border} opacity-100 scale-100 shadow-[0_0_24px_rgba(96,165,250,0.18)]`
-                          : 'border-outline-variant opacity-60 scale-[0.88] cursor-pointer'
-                      }`}
-                    >
-                      {/* Top Row: Edit Button + Rarity + Pin Button (fixed slot) */}
-                      <div className="w-full h-7 shrink-0 flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditSheet(reward);
-                          }}
-                          aria-label={t('store.editReward')}
-                          title={t('store.editReward')}
-                          className="h-7 w-7 rounded-full bg-surface-container-high text-on-surface-variant hover:text-intelecto flex items-center justify-center transition-colors"
-                        >
-                          <span className="material-symbols-outlined text-body-md">edit</span>
-                        </button>
-                        <span
-                          className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}
-                        >
-                          {t(`rarity.${reward.rarity}`)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            pinReward(reward.id);
-                            showToast(t('store.pinnedToast', { title: reward.title }));
-                          }}
-                          aria-label={reward.isPinned ? t('store.pinned') : t('store.pinGoal')}
-                          className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
-                            reward.isPinned
-                              ? 'bg-lendario-container text-lendario'
-                              : 'bg-surface-container-high text-on-surface-variant hover:text-lendario'
-                          }`}
-                        >
-                          <span
-                            className={`material-symbols-outlined text-body-md ${
-                              reward.isPinned ? 'material-symbols-filled' : ''
-                            }`}
-                          >
-                            flag
-                          </span>
-                        </button>
-                      </div>
+                      reward={reward}
+                      userCoins={profile.coins}
+                      variant="carousel"
+                      isFocused={idx === safeIndex}
+                      onFocus={() => setActiveIndex(idx)}
+                      onEdit={openEditSheet}
+                      onPin={handlePinReward}
+                      onRedeem={handlePurchase}
+                      formatNumber={formatNumber}
+                    />
+                  ))}
+                </motion.div>
+              </div>
 
-                      {/* 3D Clay Reward Art (uniform 144x144 on all cards; scaled via parent transform) */}
-                      <div className="h-36 w-36 shrink-0 rounded-xl bg-surface-container-high border border-outline-variant p-1.5 overflow-hidden">
-                        <img
-                          src={getRewardIconSrc(reward.iconKey)}
-                          alt={reward.title}
-                          draggable={false}
-                          className="h-full w-full rounded-lg object-cover"
-                        />
-                      </div>
+              {/* Mobile & Tablet (< lg): Pagination Dots */}
+              <div className="flex lg:hidden items-center justify-center gap-1.5" aria-hidden="true">
+                {sortedRewards.map((r, idx) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    className={`h-1.5 rounded-full transition-all duration-state-change ${
+                      idx === safeIndex ? 'w-6 bg-intelecto' : 'w-1.5 bg-outline'
+                    }`}
+                  />
+                ))}
+              </div>
 
-                      {/* Details + Price + Limit / Cooldown / Progress (all fixed-height slots) */}
-                      <div className="w-full flex flex-col items-center gap-1.5">
-                        {/* Fixed 2-line title container — identical font size on active & inactive cards */}
-                        <div className="w-full h-[3.25rem] flex items-center justify-center px-1">
-                          <h3 className="font-headline text-headline-md leading-snug text-on-surface text-center line-clamp-2">
-                            {reward.title}
-                          </h3>
-                        </div>
-
-                        <span className="h-8 inline-flex items-center gap-1.5 rounded-full bg-moeda-container border border-moeda/30 px-3.5 py-1 font-label text-label-lg text-on-moeda-container tabular-nums shrink-0">
-                          {formatNumber(reward.costCoins)}
-                          <img
-                            src={CLAY_ASSETS.clayCoin}
-                            alt={t('currency')}
-                            className="h-5 w-5 shrink-0"
-                          />
-                        </span>
-
-                        {/* Reserved consistent metadata/progress slot */}
-                        <div className="w-full h-9 flex flex-col items-center justify-center">
-                          {isBlockedByCooldown ? (
-                            <p className="font-label text-label-sm text-lendario text-center leading-tight line-clamp-2 tabular-nums">
-                              {cooldown.reason === 'one_time_claimed'
-                                ? t('store.oneTimeClaimed')
-                                : t('store.weeklyLimitReached', {
-                                    used: cooldown.usedThisWeek,
-                                    limit: reward.weeklyLimit,
-                                  })}
-                            </p>
-                          ) : canAfford ? (
-                            <p className="font-body text-body-sm text-on-surface-variant text-center leading-tight line-clamp-2 tabular-nums">
-                              {reward.weeklyLimit
-                                ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
-                                : reward.isRecurring
-                                  ? t('store.unlimited')
-                                  : t('store.oneTimeOnly')}
-                            </p>
-                          ) : (
-                            <div className="w-full flex flex-col items-center gap-1">
-                              <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${rarityStyle.bar}`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                              <span className="font-body text-body-sm text-on-surface-variant leading-none tabular-nums">
-                                {pct}%
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Redeem Button (fixed h-12 slot) */}
-                      {canRedeemNow ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePurchase(reward.id, reward.title);
-                          }}
-                          className={`w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full px-5 font-label text-label-lg transition-colors duration-state-change active:scale-[0.98] ${
-                            isFocused
-                              ? 'bg-primary text-on-primary hover:bg-intelecto'
-                              : 'bg-surface-container-high text-on-surface-variant hover:text-on-surface'
-                          }`}
-                        >
-                          {isFocused ? t('store.redeemNow') : t('store.redeem')}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full bg-surface-container-high px-4 font-label text-label-lg text-on-surface-variant opacity-60 cursor-not-allowed tabular-nums"
-                        >
-                          {isBlockedByCooldown
-                            ? cooldown.reason === 'one_time_claimed'
-                              ? t('store.oneTimeClaimedBtn')
-                              : t('store.cooldownBtn')
-                            : t('store.missingButton', { amount: formatNumber(missing) })}
-                        </button>
-                      )}
-                    </article>
-                  );
-                })}
-              </motion.div>
-            </div>
+              {/* Desktop (lg+): Responsive Multi-Column Grid */}
+              <div className="hidden lg:grid lg:grid-cols-3 xl:grid-cols-4 gap-5 px-page-margin">
+                {sortedRewards.map((reward) => (
+                  <RewardCard
+                    key={reward.id}
+                    reward={reward}
+                    userCoins={profile.coins}
+                    variant="grid"
+                    onEdit={openEditSheet}
+                    onPin={handlePinReward}
+                    onRedeem={handlePurchase}
+                    formatNumber={formatNumber}
+                  />
+                ))}
+              </div>
+            </>
           )}
-
-          {/* Pagination Dots */}
-          <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-            {sortedRewards.map((r, idx) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setActiveIndex(idx)}
-                className={`h-1.5 rounded-full transition-all duration-state-change ${
-                  idx === safeIndex ? 'w-6 bg-intelecto' : 'w-1.5 bg-outline'
-                }`}
-              />
-            ))}
-          </div>
 
           {/* Secondary CTA: + Create Reward */}
           <div className="px-page-margin pt-gutter-sm">

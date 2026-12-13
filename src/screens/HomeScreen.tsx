@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { AppShell } from '../components/layout/AppShell';
 import { UserAvatar } from '../components/avatar/UserAvatar';
 import { HabitIconBadge } from '../components/habits/HabitIconBadge';
+import { HabitDetailModal } from '../components/modals/HabitDetailModal';
 import { ShieldInfoModal } from '../components/modals/ShieldInfoModal';
 import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
@@ -67,8 +68,9 @@ const TimerHabitCard: React.FC<{
   onProgressTick: (id: string, elapsedSeconds: number) => void;
   onComplete: (id: string) => void;
   onEdit: (id: string) => void;
+  onOpenDetail: (id: string) => void;
   onExplainPenalty: () => void;
-}> = ({ habit, onProgressTick, onComplete, onEdit, onExplainPenalty }) => {
+}> = ({ habit, onProgressTick, onComplete, onEdit, onOpenDetail, onExplainPenalty }) => {
   const { t } = useTranslation();
   const totalSeconds = Math.max(60, habit.targetValue * 60);
   const [running, setRunning] = useState(false);
@@ -132,7 +134,18 @@ const TimerHabitCard: React.FC<{
             : 'bg-surface-container border-outline-variant'
       }`}
     >
-      <div className="flex items-center gap-gutter-md flex-1 min-w-0">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onOpenDetail(habit.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenDetail(habit.id);
+          }
+        }}
+        className="flex items-center gap-gutter-md flex-1 min-w-0 cursor-pointer text-left rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-intelecto"
+      >
         {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
           <div className={habit.isCompletedToday ? 'grayscale opacity-60' : ''}>
             <HabitIconBadge slug={habit.iconSlug} size={38} />
@@ -258,8 +271,9 @@ const EpicQuestCard: React.FC<{
   onToggleStep: (habitId: string, stepId: string) => void;
   onLogHours: (habitId: string, hoursDelta: number) => void;
   onEdit: (id: string) => void;
+  onOpenDetail: (id: string) => void;
   formatNumber: (n: number) => string;
-}> = ({ quest, onToggleStep, onLogHours, onEdit, formatNumber }) => {
+}> = ({ quest, onToggleStep, onLogHours, onEdit, onOpenDetail, formatNumber }) => {
   const { t } = useTranslation();
 
   const steps = quest.steps ?? [];
@@ -284,7 +298,11 @@ const EpicQuestCard: React.FC<{
       }`}
     >
       <header className="flex items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm min-w-0">
+        <button
+          type="button"
+          onClick={() => onOpenDetail(quest.id)}
+          className="flex items-center gap-gutter-sm min-w-0 text-left hover:opacity-90 transition-opacity"
+        >
           {quest.iconSlug && quest.iconSlug !== 'orbit_default' && (
             <HabitIconBadge slug={quest.iconSlug} size={34} />
           )}
@@ -300,7 +318,7 @@ const EpicQuestCard: React.FC<{
               100%
             </span>
           )}
-        </div>
+        </button>
         <div className="flex items-center gap-gutter-xs shrink-0">
           <span className="font-label text-label-sm text-criacao tabular-nums">
             {progressSummary}
@@ -466,7 +484,10 @@ export const HomeScreen: React.FC = () => {
 
   const [showOtherDays, setShowOtherDays] = useState(false);
   const [shieldModalOpen, setShieldModalOpen] = useState(false);
+  const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
   const explainPenalty = () => showToast(t('home.penaltyTooltip'));
+
+  const detailHabit = detailHabitId ? habits.find((h) => h.id === detailHabitId) ?? null : null;
 
   const todayKey = getLocalDateKey();
   const activeRecurringOrOneTime = habits.filter(
@@ -669,7 +690,18 @@ export const HomeScreen: React.FC = () => {
                         : 'bg-surface-container border-outline-variant'
                     }`}
                   >
-                    <div className="flex items-center gap-gutter-md flex-1 min-w-0">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setDetailHabitId(habit.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setDetailHabitId(habit.id);
+                        }
+                      }}
+                      className="flex items-center gap-gutter-md flex-1 min-w-0 cursor-pointer text-left rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-intelecto"
+                    >
                       {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
                         <div className={habit.isCompletedToday ? 'grayscale opacity-60' : ''}>
                           <HabitIconBadge slug={habit.iconSlug} size={38} />
@@ -781,6 +813,7 @@ export const HomeScreen: React.FC = () => {
                     onProgressTick={updateTimerProgress}
                     onComplete={completeTimerHabit}
                     onEdit={(id) => navigate(`/editar-habito/${id}`)}
+                    onOpenDetail={(id) => setDetailHabitId(id)}
                     onExplainPenalty={explainPenalty}
                   />
                 );
@@ -796,7 +829,7 @@ export const HomeScreen: React.FC = () => {
                       : 'bg-surface-container border-outline-variant'
                   }`}
                 >
-                  <div className="flex items-center gap-gutter-md min-w-0">
+                  <div className="flex items-center gap-gutter-md flex-1 min-w-0">
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.9 }}
@@ -817,7 +850,18 @@ export const HomeScreen: React.FC = () => {
                         {habit.isCompletedToday ? 'check_circle' : 'radio_button_unchecked'}
                       </span>
                     </motion.button>
-                    <div className="flex flex-col gap-gutter-xs min-w-0">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setDetailHabitId(habit.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setDetailHabitId(habit.id);
+                        }
+                      }}
+                      className="flex flex-col gap-gutter-xs flex-1 min-w-0 cursor-pointer text-left rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-intelecto"
+                    >
                       <h3
                         className={`font-title text-title-md ${
                           habit.isCompletedToday
@@ -912,14 +956,18 @@ export const HomeScreen: React.FC = () => {
                         key={habit.id}
                         className="rounded-lg bg-surface-container/40 border border-outline-variant/50 px-gutter-lg py-3 flex items-center justify-between gap-gutter-md opacity-70"
                       >
-                        <div className="flex items-center gap-gutter-sm min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setDetailHabitId(habit.id)}
+                          className="flex items-center gap-gutter-sm flex-1 min-w-0 text-left hover:opacity-90 transition-opacity"
+                        >
                           {habit.iconSlug && habit.iconSlug !== 'orbit_default' && (
                             <HabitIconBadge slug={habit.iconSlug} size={28} />
                           )}
                           <span className="font-body text-body-md text-on-surface-variant truncate">
                             {habit.title}
                           </span>
-                        </div>
+                        </button>
                         <button
                           type="button"
                           onClick={() => navigate(`/editar-habito/${habit.id}`)}
@@ -969,6 +1017,7 @@ export const HomeScreen: React.FC = () => {
                 onToggleStep={toggleEpicStep}
                 onLogHours={logEpicHours}
                 onEdit={(id) => navigate(`/editar-habito/${id}`)}
+                onOpenDetail={(id) => setDetailHabitId(id)}
                 formatNumber={formatNumber}
               />
             ))}
@@ -978,6 +1027,11 @@ export const HomeScreen: React.FC = () => {
       </main>
 
       <ShieldInfoModal open={shieldModalOpen} onClose={() => setShieldModalOpen(false)} />
+      <HabitDetailModal
+        habit={detailHabit}
+        onClose={() => setDetailHabitId(null)}
+        onEdit={(id) => navigate(`/editar-habito/${id}`)}
+      />
     </AppShell>
   );
 };

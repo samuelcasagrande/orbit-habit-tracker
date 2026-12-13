@@ -125,6 +125,16 @@ export interface Habit {
   xpAwardedToday?: boolean;
   timerElapsedSeconds?: number;
   steps?: HabitStep[];
+  createdAt?: string; // Local YYYY-MM-DD when habit was created
+}
+
+export interface HabitLogRecord {
+  id: string;
+  habitId: string;
+  logDate: string; // Local YYYY-MM-DD
+  progressValue: number;
+  isCompleted: boolean;
+  completedAt?: string | null; // ISO timestamp
 }
 
 export interface Reward {

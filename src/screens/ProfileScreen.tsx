@@ -6,6 +6,10 @@ import { UserAvatar } from '../components/avatar/UserAvatar';
 import { ShieldInfoModal } from '../components/modals/ShieldInfoModal';
 import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
+import {
+  computeProfileAnalytics,
+  type ProfilePeriodFilter,
+} from '../engine/habitAnalytics';
 import { getLocalDateKey, parseLocalDateKey } from '../engine/gamificationEngine';
 import { ATTRIBUTE_STYLES } from '../utils/gamification';
 import type { AttributeKey, Language, LedgerEntry } from '../types/orbit';
@@ -17,7 +21,12 @@ const HEATMAP_LEVEL_CLASSES = [
   'bg-vitalidade',
 ];
 
-function formatLedgerGroupHeading(dateKey: string, todayKey: string, lang: Language, todayLabel: string): string {
+function formatLedgerGroupHeading(
+  dateKey: string,
+  todayKey: string,
+  lang: Language,
+  todayLabel: string
+): string {
   const d = parseLocalDateKey(dateKey);
   const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
   const shortDate = d
@@ -32,20 +41,71 @@ function formatLedgerGroupHeading(dateKey: string, todayKey: string, lang: Langu
   return `${weekday.charAt(0).toUpperCase() + weekday.slice(1)}, ${shortDate}`;
 }
 
+function formatShortDayLabel(dateKey: string, lang: Language): string {
+  const d = parseLocalDateKey(dateKey);
+  const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
+  return d
+    .toLocaleDateString(locale, { weekday: 'narrow' })
+    .toUpperCase();
+}
+
+function formatDateTooltip(dateKey: string, lang: Language): string {
+  const d = parseLocalDateKey(dateKey);
+  const locale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'pt-BR';
+  return d
+    .toLocaleDateString(locale, { day: '2-digit', month: 'short' })
+    .replace(/\./g, '');
+}
+
 export const ProfileScreen: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { profile, ledger, heatmapCells, formatNumber } = useOrbit();
+  const { profile, habits, habitLogs, ledger, formatNumber } = useOrbit();
+
   const [shieldModalOpen, setShieldModalOpen] = useState(false);
   const [showRuleInfo, setShowRuleInfo] = useState<'streak' | 'perfect' | null>(null);
+  const [periodFilter, setPeriodFilter] = useState<ProfilePeriodFilter>('all');
+  const [selectedHabitId, setSelectedHabitId] = useState<string>('all');
 
   const xpPercent = Math.min(100, Math.round((profile.xp / profile.xpForNextLevel) * 100));
   const attributeOrder: AttributeKey[] = ['vitality', 'intellect', 'order', 'creation'];
   const todayKey = getLocalDateKey();
+  const lang = (profile.language as Language) || 'pt-BR';
+
+  const selectedHabit = useMemo(
+    () => (selectedHabitId === 'all' ? null : habits.find((h) => h.id === selectedHabitId) ?? null),
+    [habits, selectedHabitId]
+  );
+
+  const analytics = useMemo(
+    () =>
+      computeProfileAnalytics({
+        period: periodFilter,
+        selectedHabit,
+        habits,
+        habitLogs,
+        ledger,
+        profileCurrentStreak: profile.currentStreak,
+        profileBestStreak: profile.bestStreak,
+        profilePerfectDays: profile.perfectDaysCount,
+        todayKey,
+      }),
+    [
+      periodFilter,
+      selectedHabit,
+      habits,
+      habitLogs,
+      ledger,
+      profile.currentStreak,
+      profile.bestStreak,
+      profile.perfectDaysCount,
+      todayKey,
+    ]
+  );
 
   const groupedLedger = useMemo(() => {
     const groups = new Map<string, { daily: LedgerEntry[]; rollover: LedgerEntry[] }>();
-    for (const entry of ledger.slice(0, 40)) {
+    for (const entry of analytics.filteredLedger.slice(0, 80)) {
       const dateKey = entry.effectiveDate || todayKey;
       const bucket = groups.get(dateKey) ?? { daily: [], rollover: [] };
       if (entry.eventType === 'penalty' || entry.eventType === 'shield_used') {
@@ -56,7 +116,22 @@ export const ProfileScreen: React.FC = () => {
       groups.set(dateKey, bucket);
     }
     return Array.from(groups.entries()).sort(([a], [b]) => b.localeCompare(a));
-  }, [ledger, todayKey]);
+  }, [analytics.filteredLedger, todayKey]);
+
+  const periodOptions: { id: ProfilePeriodFilter; label: string }[] = [
+    { id: '7d', label: t('profile.period7d') },
+    { id: '30d', label: t('profile.period30d') },
+    { id: 'all', label: t('profile.periodAll') },
+  ];
+
+  const periodSubtitle =
+    periodFilter === '7d'
+      ? t('profile.last7Days')
+      : periodFilter === '30d'
+        ? t('profile.last30Days')
+        : t('profile.last12Weeks');
+
+  const hasActiveFilter = periodFilter !== 'all' || selectedHabitId !== 'all';
 
   return (
     <AppShell showBottomNav>
@@ -199,30 +274,134 @@ export const ProfileScreen: React.FC = () => {
           </div>
         </section>
 
-        {/* GitHub-style Consistency Heatmap Card */}
+        {/* Unified Period & Habit Filter Controls for Stats + Coin Extract */}
+        <section
+          aria-label={t('profile.filtersLabel')}
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-outline-variant/60"
+        >
+          {/* Period Filter Pill Bar */}
+          <div
+            role="tablist"
+            aria-label={t('profile.periodFilterLabel')}
+            className="inline-flex items-center rounded-full bg-surface-container border border-outline-variant p-1 self-start"
+          >
+            {periodOptions.map((opt) => {
+              const active = periodFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPeriodFilter(opt.id)}
+                  className={`rounded-full px-3.5 py-1.5 font-label text-label-sm transition-colors ${
+                    active
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Compact Habit Filter Dropdown */}
+          <div className="relative flex items-center sm:max-w-[240px] w-full sm:w-auto">
+            <span
+              className="material-symbols-outlined text-[18px] text-on-surface-variant pointer-events-none absolute left-3"
+              aria-hidden="true"
+            >
+              filter_list
+            </span>
+            <select
+              aria-label={t('profile.habitFilterLabel')}
+              value={selectedHabitId}
+              onChange={(e) => setSelectedHabitId(e.target.value)}
+              className="w-full appearance-none rounded-full bg-surface-container border border-outline-variant pl-9 pr-9 py-2 font-label text-label-sm text-on-surface focus:outline-none focus:border-intelecto transition-colors cursor-pointer"
+            >
+              <option value="all">{t('profile.allHabits')}</option>
+              {habits.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.title}
+                </option>
+              ))}
+            </select>
+            <span
+              className="material-symbols-outlined text-[18px] text-on-surface-variant pointer-events-none absolute right-2.5"
+              aria-hidden="true"
+            >
+              expand_more
+            </span>
+          </div>
+        </section>
+
+        {/* Consistency Heatmap & Filtered Stats Summary Card */}
         <section
           aria-labelledby="consistencia-heading"
           className="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
         >
-          <div className="flex items-center justify-between">
-            <h2 id="consistencia-heading" className="font-title text-title-md text-on-surface">
-              {t('profile.consistency')}
-            </h2>
-            <span className="font-label text-label-sm text-on-surface-variant">
-              {t('profile.last12Weeks')}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col">
+              <h2 id="consistencia-heading" className="font-title text-title-md text-on-surface">
+                {selectedHabit ? selectedHabit.title : t('profile.consistency')}
+              </h2>
+              <span className="font-body text-[12px] text-on-surface-variant">
+                {periodSubtitle}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-vitalidade-container/40 border border-vitalidade/35 px-3 py-1 font-label text-label-sm text-vitalidade tabular-nums">
+              {t('profile.completionRateBadge', { percent: analytics.completionRatePercent })}
             </span>
           </div>
 
-          <div className="grid grid-cols-12 gap-1.5" aria-label="Mapa de calor de consistência">
-            {heatmapCells.map((level, idx) => (
-              <span
-                key={idx}
-                className={`h-4 rounded-sm ${HEATMAP_LEVEL_CLASSES[level] ?? HEATMAP_LEVEL_CLASSES[0]}`}
-              />
-            ))}
-          </div>
+          {/* Period-adaptive Heatmap */}
+          {periodFilter === '7d' ? (
+            <div className="grid grid-cols-7 gap-2" aria-label="Mapa de calor de consistência">
+              {analytics.heatmapDays.map((cell) => (
+                <div key={cell.dateKey} className="flex flex-col items-center gap-1">
+                  <span
+                    title={`${formatDateTooltip(cell.dateKey, lang)} • ${cell.completed}/${cell.scheduled}`}
+                    className={`w-full h-7 rounded-md ${HEATMAP_LEVEL_CLASSES[cell.level] ?? HEATMAP_LEVEL_CLASSES[0]}`}
+                  />
+                  <span className="font-label text-[10px] text-on-surface-variant">
+                    {formatShortDayLabel(cell.dateKey, lang)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              className={`grid gap-1.5 ${periodFilter === '30d' ? 'grid-cols-10' : 'grid-cols-12'}`}
+              aria-label="Mapa de calor de consistência"
+            >
+              {analytics.heatmapDays.map((cell) => (
+                <span
+                  key={cell.dateKey}
+                  title={`${formatDateTooltip(cell.dateKey, lang)} • ${cell.completed}/${cell.scheduled}`}
+                  className={`h-4 rounded-sm ${HEATMAP_LEVEL_CLASSES[cell.level] ?? HEATMAP_LEVEL_CLASSES[0]}`}
+                />
+              ))}
+            </div>
+          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+          {/* Filtered Stats Summary Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+            <div className="rounded-md bg-surface-container-high border border-outline-variant px-3 py-2.5 flex flex-col gap-0.5">
+              <span className="font-label text-label-sm text-on-surface-variant">
+                {t('profile.completionRateLabel')}
+              </span>
+              <span className="font-headline text-title-md text-vitalidade tabular-nums">
+                {analytics.completionRatePercent}%
+              </span>
+              <span className="font-body text-[11px] text-on-surface-variant tabular-nums">
+                {t('profile.completedSummary', {
+                  done: analytics.completedOccurrences,
+                  total: analytics.scheduledOccurrences,
+                })}
+              </span>
+            </div>
+
             <div className="rounded-md bg-surface-container-high border border-outline-variant px-3 py-2.5 flex flex-col gap-0.5">
               <div className="flex items-center justify-between gap-1">
                 <span className="font-label text-label-sm text-on-surface-variant">
@@ -239,7 +418,7 @@ export const ProfileScreen: React.FC = () => {
                 </button>
               </div>
               <span className="font-headline text-title-md text-intelecto tabular-nums">
-                {t('profile.daysCount', { count: profile.currentStreak })}
+                {t('profile.daysCount', { count: analytics.currentStreak })}
               </span>
               <span className="font-body text-[11px] text-on-surface-variant">
                 {t('profile.streakRuleShort')}
@@ -251,7 +430,7 @@ export const ProfileScreen: React.FC = () => {
                 {t('profile.bestStreakLabel')}
               </span>
               <span className="font-headline text-title-md text-on-surface tabular-nums">
-                {t('profile.daysCount', { count: profile.bestStreak })}
+                {t('profile.daysCount', { count: analytics.bestStreak })}
               </span>
               <span className="font-body text-[11px] text-on-surface-variant">
                 {t('profile.bestStreakSub')}
@@ -274,7 +453,7 @@ export const ProfileScreen: React.FC = () => {
                 </button>
               </div>
               <span className="font-headline text-title-md text-vitalidade tabular-nums">
-                {profile.perfectDaysCount}
+                {analytics.perfectDaysCount}
               </span>
               <span className="font-body text-[11px] text-on-surface-variant">
                 {t('profile.perfectRuleShort')}
@@ -301,19 +480,48 @@ export const ProfileScreen: React.FC = () => {
           )}
         </section>
 
-        {/* Coin Ledger Feed — Grouped by Effective Date (separating Rollover Penalties cleanly) */}
+        {/* Coin Ledger Feed — Filtered by Period & Habit, Grouped by Effective Date */}
         <section aria-labelledby="extrato-heading" className="flex flex-col gap-gutter-md">
-          <div className="flex items-center justify-between">
-            <h2 id="extrato-heading" className="font-headline text-headline-md text-on-surface">
-              {t('profile.ledger')}
-            </h2>
-            <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-6 w-6 shrink-0" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 id="extrato-heading" className="font-headline text-headline-md text-on-surface">
+                {t('profile.ledger')}
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-label text-label-sm tabular-nums ${
+                  analytics.periodNetCoins >= 0
+                    ? 'bg-vitalidade-container/30 border-vitalidade/35 text-vitalidade'
+                    : 'bg-error-container/30 border-error/35 text-error'
+                }`}
+              >
+                {analytics.periodNetCoins > 0
+                  ? `+${formatNumber(analytics.periodNetCoins)}`
+                  : formatNumber(analytics.periodNetCoins)}
+                <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-4 w-4 shrink-0" />
+              </span>
+            </div>
+
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodFilter('all');
+                  setSelectedHabitId('all');
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-surface-container border border-outline-variant px-3 py-1 font-label text-label-sm text-intelecto hover:bg-surface-container-high transition-colors"
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  close
+                </span>
+                <span>{t('profile.clearFilters')}</span>
+              </button>
+            )}
           </div>
 
           {groupedLedger.length === 0 ? (
             <div className="rounded-lg bg-surface-container border border-outline-variant p-gutter-lg text-center">
               <span className="font-body text-body-sm text-on-surface-variant">
-                {t('profile.emptyLedger')}
+                {hasActiveFilter ? t('profile.emptyFilteredLedger') : t('profile.emptyLedger')}
               </span>
             </div>
           ) : (
@@ -322,7 +530,7 @@ export const ProfileScreen: React.FC = () => {
                 const heading = formatLedgerGroupHeading(
                   dateKey,
                   todayKey,
-                  profile.language,
+                  lang,
                   t('nav.today')
                 );
 
