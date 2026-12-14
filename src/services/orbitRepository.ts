@@ -186,7 +186,7 @@ export async function fetchUserOrbitState(
     xp: Math.max(0, Number(rawProfile?.xp ?? 0)),
     xpForNextLevel: xpRequiredForLevel(level),
     level,
-    streakShields: Math.max(0, Number(rawProfile?.streak_shields ?? 1)),
+    streakShields: Math.max(0, Number(rawProfile?.streak_shields ?? 2)),
     currentStreak: Math.max(0, Number(rawProfile?.current_streak ?? 0)),
     bestStreak: Math.max(0, Number(rawProfile?.best_streak ?? 0)),
     perfectDaysCount: Math.max(0, Number(rawProfile?.perfect_days_count ?? 0)),
@@ -362,7 +362,7 @@ export async function fetchUserOrbitState(
     .map((row) => ({
       id: row.id,
       title: row.title,
-      iconKey: (row.icon_key ?? 'milkshake') as RewardIconKey,
+      iconKey: (row.icon_key ?? 'gift_box') as RewardIconKey,
       costCoins: Number(row.cost_coins ?? 100),
       rarity: (row.rarity ?? 'common') as Rarity,
       isPinned: Boolean(row.is_pinned),
@@ -370,8 +370,14 @@ export async function fetchUserOrbitState(
       weeklyLimit: row.weekly_limit === null ? null : Number(row.weekly_limit),
       voucherExpiryDays: Number(row.voucher_expiry_days ?? 15),
       purchaseTimestamps: purchaseTimestampsByReward.get(row.id) ?? [],
+      systemItemType: (row.system_item_type ?? null) as Reward['systemItemType'],
     }))
-    .sort((a, b) => a.costCoins - b.costCoins || a.title.localeCompare(b.title));
+    .sort((a, b) => {
+      const aSys = a.systemItemType === 'streak_shield' ? 0 : 1;
+      const bSys = b.systemItemType === 'streak_shield' ? 0 : 1;
+      if (aSys !== bSys) return aSys - bSys;
+      return a.costCoins - b.costCoins || a.title.localeCompare(b.title);
+    });
 
   const ledger: LedgerEntry[] = (ledgerRes.data ?? []).map((row) => ({
     id: row.id,
@@ -641,7 +647,7 @@ export async function insertRewardInCloud(userId: string, reward: Reward): Promi
   if (reward.isPinned) {
     await supabase.from('rewards').update({ is_pinned: false }).eq('user_id', userId);
   }
-  await supabase.from('rewards').insert({
+  const basePayload = {
     id: reward.id,
     user_id: userId,
     title: reward.title,
@@ -652,7 +658,14 @@ export async function insertRewardInCloud(userId: string, reward: Reward): Promi
     is_recurring: reward.isRecurring,
     weekly_limit: reward.weeklyLimit,
     voucher_expiry_days: reward.voucherExpiryDays,
+  };
+  const { error } = await supabase.from('rewards').insert({
+    ...basePayload,
+    system_item_type: reward.systemItemType ?? null,
   });
+  if (error && /system_item_type/i.test(error.message)) {
+    await supabase.from('rewards').insert(basePayload);
+  }
 }
 
 export async function updateRewardInCloud(userId: string, reward: Reward): Promise<void> {
@@ -686,7 +699,8 @@ export async function archiveRewardInCloud(userId: string, rewardId: string): Pr
     .from('rewards')
     .update({ is_active: false, is_pinned: false })
     .eq('id', rewardId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .is('system_item_type', null);
 }
 
 export async function pinRewardInCloud(userId: string, rewardId: string): Promise<void> {

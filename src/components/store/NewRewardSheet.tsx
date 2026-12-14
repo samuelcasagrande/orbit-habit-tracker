@@ -33,6 +33,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
   const { addReward, updateReward, deleteReward, showToast } = useOrbit();
 
   const isEditing = Boolean(rewardToEdit);
+  const isSystemShield = rewardToEdit?.systemItemType === 'streak_shield';
 
   const [rewardIcons, setRewardIcons] = useState<RewardIcon[]>(FALLBACK_REWARD_ICONS);
   const [iconModalOpen, setIconModalOpen] = useState(false);
@@ -82,7 +83,11 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
     setRulesExpanded(false);
     setIconModalOpen(false);
     if (rewardToEdit) {
-      setIconKey(resolveRewardIconSlug(rewardToEdit.iconKey));
+      setIconKey(
+        rewardToEdit.systemItemType === 'streak_shield'
+          ? 'streak_shield'
+          : resolveRewardIconSlug(rewardToEdit.iconKey)
+      );
       setTitle(rewardToEdit.title);
       setCost(rewardToEdit.costCoins);
       const autoRarity = getAutoRarity(rewardToEdit.costCoins);
@@ -127,17 +132,20 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
   };
 
   const handleSave = () => {
-    const cleanTitle = title.trim() || t('newReward.defaultTitle');
+    const cleanTitle = isSystemShield
+      ? t('shieldModal.title')
+      : title.trim() || t('newReward.defaultTitle');
     const safeCost = Math.max(10, Math.round(cost));
     const payload = {
       title: cleanTitle,
-      iconKey: resolveRewardIconSlug(iconKey),
+      iconKey: isSystemShield ? 'streak_shield' : resolveRewardIconSlug(iconKey),
       costCoins: safeCost,
-      rarity,
+      rarity: isSystemShield ? ('rare' as Rarity) : rarity,
       isPinned,
-      isRecurring,
-      weeklyLimit: isRecurring ? weeklyLimit : null,
+      isRecurring: isSystemShield ? true : isRecurring,
+      weeklyLimit: isSystemShield || isRecurring ? weeklyLimit : null,
       voucherExpiryDays,
+      systemItemType: isSystemShield ? ('streak_shield' as const) : null,
     };
 
     if (rewardToEdit) {
@@ -189,7 +197,11 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                 <div className="mx-auto h-1 w-10 rounded-full bg-outline" aria-hidden="true" />
                 <div className="flex items-center justify-between gap-gutter-md">
                   <h2 className="font-headline text-headline-md text-on-surface">
-                    {isEditing ? t('newReward.editTitle') : t('newReward.title')}
+                    {isSystemShield
+                      ? t('newReward.editShieldTitle')
+                      : isEditing
+                        ? t('newReward.editTitle')
+                        : t('newReward.title')}
                   </h2>
                   <button
                     type="button"
@@ -204,7 +216,31 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
 
               {/* Scrollable Form Body */}
               <div className="flex-1 min-h-0 overflow-y-auto px-page-margin pt-gutter-lg pb-8 flex flex-col gap-gutter-xl">
-                {/* Reward Name + Selected Icon Button + Smart Keyword Suggestion Strip */}
+                {/* Reward Name + Selected Icon Button (or locked identity card for permanent Streak Shield) */}
+                {isSystemShield ? (
+                  <section className="shrink-0 rounded-lg bg-ordem-container/25 border border-ordem/40 p-gutter-lg flex items-center gap-gutter-md">
+                    <RewardIconBadge
+                      iconKey="streak_shield"
+                      icons={rewardIcons}
+                      alt={t('shieldModal.title')}
+                      size={56}
+                      shape="circle"
+                    />
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-title text-title-md text-on-surface">
+                          {t('shieldModal.title')}
+                        </span>
+                        <span className="rounded-full bg-ordem-container border border-ordem/40 px-2 py-0.5 font-label text-[11px] text-ordem">
+                          {t('store.essentialBadge')}
+                        </span>
+                      </div>
+                      <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                        {t('newReward.systemShieldNote')}
+                      </p>
+                    </div>
+                  </section>
+                ) : (
                 <section className="shrink-0 flex flex-col gap-gutter-sm">
                   <div className="flex flex-col gap-gutter-xs">
                     <label htmlFor="reward-name" className="font-label text-label-sm text-on-surface-variant">
@@ -279,6 +315,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                     </button>
                   </div>
                 </section>
+                )}
 
                 {/* Cost Stepper + Automatic/Overridable Rarity Badge */}
                 <section className="shrink-0 flex flex-col gap-gutter-sm rounded-lg bg-surface-container-high border border-outline-variant p-gutter-lg">
@@ -286,23 +323,25 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                     <span className="font-label text-label-sm text-on-surface-variant">
                       {t('newReward.costLabel')}
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleCycleRarity}
-                      title="Clique para ajustar a raridade manualmente"
-                      className={`inline-flex items-center gap-1 font-label text-label-sm rounded-full px-2.5 py-0.5 transition-transform active:scale-95 ${rarityStyle.badge}`}
-                    >
-                      <span>{t(`rarity.${rarity}`)}</span>
-                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
-                        tune
-                      </span>
-                    </button>
+                    {!isSystemShield && (
+                      <button
+                        type="button"
+                        onClick={handleCycleRarity}
+                        title="Clique para ajustar a raridade manualmente"
+                        className={`inline-flex items-center gap-1 font-label text-label-sm rounded-full px-2.5 py-0.5 transition-transform active:scale-95 ${rarityStyle.badge}`}
+                      >
+                        <span>{t(`rarity.${rarity}`)}</span>
+                        <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                          tune
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-gutter-md pt-gutter-xs">
                     <button
                       type="button"
-                      onClick={() => handleCostChange(-50)}
+                      onClick={() => handleCostChange(isSystemShield ? -10 : -50)}
                       aria-label="Diminuir custo"
                       className="h-10 w-10 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center hover:border-intelecto active:scale-95 transition-transform duration-state-change"
                     >
@@ -326,7 +365,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleCostChange(50)}
+                      onClick={() => handleCostChange(isSystemShield ? 10 : 50)}
                       aria-label="Aumentar custo"
                       className="h-10 w-10 rounded-full bg-intelecto-container border border-intelecto/40 text-on-intelecto-container flex items-center justify-center hover:bg-primary hover:text-on-primary active:scale-95 transition-transform duration-state-change"
                     >
@@ -391,20 +430,22 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
 
                   {rulesExpanded && (
                     <div className="px-gutter-lg pb-gutter-lg pt-gutter-sm flex flex-col gap-gutter-md border-t border-outline-variant">
-                      <div className="flex items-center justify-between">
-                        <span className="font-body text-body-md text-on-surface">
-                          {t('newReward.frequency')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsRecurring((r) => !r)}
-                          className="rounded-full bg-intelecto-container px-3 py-1 font-label text-label-sm text-on-intelecto-container"
-                        >
-                          {isRecurring ? t('newReward.recurring') : t('newReward.oneTime')}
-                        </button>
-                      </div>
+                      {!isSystemShield && (
+                        <div className="flex items-center justify-between">
+                          <span className="font-body text-body-md text-on-surface">
+                            {t('newReward.frequency')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsRecurring((r) => !r)}
+                            className="rounded-full bg-intelecto-container px-3 py-1 font-label text-label-sm text-on-intelecto-container"
+                          >
+                            {isRecurring ? t('newReward.recurring') : t('newReward.oneTime')}
+                          </button>
+                        </div>
+                      )}
 
-                      {isRecurring && (
+                      {(isSystemShield || isRecurring) && (
                         <div className="flex items-center justify-between">
                           <span className="font-body text-body-md text-on-surface">
                             {t('newReward.weeklyLimit')}
@@ -423,20 +464,22 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between">
-                        <span className="font-body text-body-md text-on-surface">
-                          {t('newReward.voucherValidity')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setVoucherExpiryDays((d) => (d === 7 ? 15 : d === 15 ? 30 : 7))
-                          }
-                          className="rounded-full bg-surface-container border border-outline-variant px-3 py-1 font-label text-label-sm text-on-surface-variant tabular-nums"
-                        >
-                          {t('newReward.daysAfterRedeem', { days: voucherExpiryDays })}
-                        </button>
-                      </div>
+                      {!isSystemShield && (
+                        <div className="flex items-center justify-between">
+                          <span className="font-body text-body-md text-on-surface">
+                            {t('newReward.voucherValidity')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setVoucherExpiryDays((d) => (d === 7 ? 15 : d === 15 ? 30 : 7))
+                            }
+                            className="rounded-full bg-surface-container border border-outline-variant px-3 py-1 font-label text-label-sm text-on-surface-variant tabular-nums"
+                          >
+                            {t('newReward.daysAfterRedeem', { days: voucherExpiryDays })}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>
@@ -444,7 +487,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
 
               {/* Fixed Bottom Primary CTA */}
               <footer className="bg-surface-container border-t border-outline-variant px-page-margin py-gutter-lg shrink-0">
-                {isEditing && confirmDelete ? (
+                {isEditing && !isSystemShield && confirmDelete ? (
                   <div className="flex flex-col gap-gutter-sm">
                     <p className="font-body text-body-sm text-on-surface text-center">
                       {t('newReward.confirmDelete', { title: rewardToEdit?.title })}
@@ -467,7 +510,7 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                       </button>
                     </div>
                   </div>
-                ) : isEditing ? (
+                ) : isEditing && !isSystemShield ? (
                   <div className="flex items-center gap-gutter-sm">
                     <button
                       type="button"
@@ -492,7 +535,9 @@ export const NewRewardSheet: React.FC<NewRewardSheetProps> = ({
                     onClick={handleSave}
                     className="w-full inline-flex items-center justify-center rounded-full bg-primary px-5 py-3.5 text-on-primary transition-colors duration-state-change hover:bg-intelecto active:scale-[0.99]"
                   >
-                    <span className="font-label text-label-lg">{t('newReward.saveReward')}</span>
+                    <span className="font-label text-label-lg">
+                      {isEditing ? t('newReward.updateReward') : t('newReward.saveReward')}
+                    </span>
                   </button>
                 )}
               </footer>

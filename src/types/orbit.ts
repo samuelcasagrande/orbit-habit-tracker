@@ -140,6 +140,7 @@ export interface Reward {
   weeklyLimit: number | null;
   voucherExpiryDays: number;
   purchaseTimestamps?: string[]; // ISO strings for cooldown & one-time validation
+  systemItemType?: 'streak_shield' | null;
 }
 
 export interface AvailableVoucher {

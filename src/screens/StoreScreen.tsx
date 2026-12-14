@@ -16,6 +16,7 @@ interface RewardCardProps {
   reward: Reward;
   rewardIcons: RewardIcon[];
   userCoins: number;
+  userShields: number;
   variant: 'carousel' | 'grid';
   isFocused?: boolean;
   onFocus?: () => void;
@@ -29,6 +30,7 @@ const RewardCard: React.FC<RewardCardProps> = ({
   reward,
   rewardIcons,
   userCoins,
+  userShields,
   variant,
   isFocused = true,
   onFocus,
@@ -44,9 +46,12 @@ const RewardCard: React.FC<RewardCardProps> = ({
   const pct = Math.min(100, Math.round((userCoins / reward.costCoins) * 100));
   const cooldown = getRewardCooldownStatus(reward);
 
+  const isSystemShield = reward.systemItemType === 'streak_shield';
+  const displayTitle = isSystemShield ? t('shieldModal.title') : reward.title;
   const isBlockedByCooldown = !cooldown.canPurchase;
   const canRedeemNow = canAfford && cooldown.canPurchase;
   const isGrid = variant === 'grid';
+  const activeBorderClass = isSystemShield ? 'border-ordem/55' : rarityStyle.border;
 
   return (
     <article
@@ -57,9 +62,9 @@ const RewardCard: React.FC<RewardCardProps> = ({
         isGrid ? 'w-full' : 'w-[264px] shrink-0'
       } h-[416px] rounded-xl bg-surface-container border p-gutter-lg flex flex-col items-center justify-between origin-center will-change-transform transition-[transform,opacity,border-color,box-shadow] duration-200 ease-out ${
         isGrid
-          ? `${rarityStyle.border} opacity-100 hover:shadow-[0_0_24px_rgba(96,165,250,0.16)]`
+          ? `${activeBorderClass} opacity-100 hover:shadow-[0_0_24px_rgba(96,165,250,0.16)]`
           : isFocused
-            ? `${rarityStyle.border} opacity-100 scale-100 shadow-[0_0_24px_rgba(96,165,250,0.18)]`
+            ? `${activeBorderClass} opacity-100 scale-100 shadow-[0_0_24px_rgba(96,165,250,0.18)]`
             : 'border-outline-variant opacity-60 scale-[0.88] cursor-pointer'
       }`}
     >
@@ -77,9 +82,18 @@ const RewardCard: React.FC<RewardCardProps> = ({
         >
           <span className="material-symbols-outlined text-body-md">edit</span>
         </button>
-        <span className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}>
-          {t(`rarity.${reward.rarity}`)}
-        </span>
+        {isSystemShield ? (
+          <span className="inline-flex items-center gap-1 font-label text-label-sm rounded-full px-3 py-1 bg-ordem-container text-ordem border border-ordem/35">
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              verified_user
+            </span>
+            {t('store.essentialBadge')}
+          </span>
+        ) : (
+          <span className={`font-label text-label-sm rounded-full px-3 py-1 ${rarityStyle.badge}`}>
+            {t(`rarity.${reward.rarity}`)}
+          </span>
+        )}
         <button
           type="button"
           onClick={(e) => {
@@ -119,7 +133,7 @@ const RewardCard: React.FC<RewardCardProps> = ({
         {/* Fixed 2-line title container — identical font size across active & inactive cards */}
         <div className="w-full h-[3.25rem] flex items-center justify-center px-1">
           <h3 className="font-headline text-headline-md leading-snug text-on-surface text-center line-clamp-2">
-            {reward.title}
+            {displayTitle}
           </h3>
         </div>
 
@@ -145,11 +159,13 @@ const RewardCard: React.FC<RewardCardProps> = ({
             </p>
           ) : canAfford ? (
             <p className="font-body text-body-sm text-on-surface-variant text-center leading-tight line-clamp-2 tabular-nums">
-              {reward.weeklyLimit
-                ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
-                : reward.isRecurring
-                  ? t('store.unlimited')
-                  : t('store.oneTimeOnly')}
+              {isSystemShield
+                ? t('store.shieldInStock', { count: userShields })
+                : reward.weeklyLimit
+                  ? `${t('store.weeklyLimit', { count: reward.weeklyLimit })} • ${cooldown.usedThisWeek}/${reward.weeklyLimit}`
+                  : reward.isRecurring
+                    ? t('store.unlimited')
+                    : t('store.oneTimeOnly')}
             </p>
           ) : (
             <div className="w-full flex flex-col items-center gap-1">
@@ -173,7 +189,7 @@ const RewardCard: React.FC<RewardCardProps> = ({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onRedeem(reward.id, reward.title);
+            onRedeem(reward.id, displayTitle);
           }}
           className={`w-full h-12 shrink-0 inline-flex items-center justify-center rounded-full px-4 font-label text-label-lg transition-colors duration-state-change active:scale-[0.98] ${
             isGrid || isFocused
@@ -206,12 +222,15 @@ export const StoreScreen: React.FC = () => {
   const { t } = useTranslation();
   const { profile, rewards, pinReward, purchaseReward, formatNumber, showToast } = useOrbit();
 
-  // Always progressive ascending coin value (cheapest first -> highest cost last)
+  // Always pin permanent Streak Shield first, then progressive ascending coin value
   const sortedRewards = useMemo(
     () =>
-      [...rewards].sort(
-        (a, b) => a.costCoins - b.costCoins || a.title.localeCompare(b.title)
-      ),
+      [...rewards].sort((a, b) => {
+        const aSys = a.systemItemType === 'streak_shield' ? 0 : 1;
+        const bSys = b.systemItemType === 'streak_shield' ? 0 : 1;
+        if (aSys !== bSys) return aSys - bSys;
+        return a.costCoins - b.costCoins || a.title.localeCompare(b.title);
+      }),
     [rewards]
   );
 
@@ -260,7 +279,10 @@ export const StoreScreen: React.FC = () => {
     return () => controls.stop();
   }, [targetX, trackX]);
 
-  const pinnedGoal = sortedRewards.find((r) => r.isPinned) ?? sortedRewards[0];
+  const pinnedGoal =
+    sortedRewards.find((r) => r.isPinned) ??
+    sortedRewards.find((r) => r.systemItemType !== 'streak_shield') ??
+    sortedRewards[0];
   const pinnedPct = pinnedGoal
     ? Math.min(100, Math.round((profile.coins / pinnedGoal.costCoins) * 100))
     : 0;
@@ -291,7 +313,15 @@ export const StoreScreen: React.FC = () => {
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate?.(20);
       }
-      showToast(t('store.redeemedToast', { title }));
+      if (result.grantedShield) {
+        showToast(
+          t('store.shieldPurchasedToast', {
+            count: result.newShieldCount ?? profile.streakShields + 1,
+          })
+        );
+      } else {
+        showToast(t('store.redeemedToast', { title }));
+      }
     } else if (result.reason === 'weekly_limit_reached') {
       showToast(t('store.cooldownBtn'));
     } else if (result.reason === 'one_time_claimed') {
@@ -455,6 +485,7 @@ export const StoreScreen: React.FC = () => {
                       reward={reward}
                       rewardIcons={rewardIcons}
                       userCoins={profile.coins}
+                      userShields={profile.streakShields}
                       variant="carousel"
                       isFocused={idx === safeIndex}
                       onFocus={() => setActiveIndex(idx)}
@@ -489,6 +520,7 @@ export const StoreScreen: React.FC = () => {
                     reward={reward}
                     rewardIcons={rewardIcons}
                     userCoins={profile.coins}
+                    userShields={profile.streakShields}
                     variant="grid"
                     onEdit={openEditSheet}
                     onPin={handlePinReward}

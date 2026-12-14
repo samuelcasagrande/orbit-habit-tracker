@@ -204,11 +204,16 @@ const resources = {
         pinned: 'Meta fixada',
         pinnedToast: '{{title}} fixada como meta!',
         redeemedToast: 'Vale "{{title}}" adicionado em Meus Vales!',
+        shieldPurchasedToast: '+1 Escudo de Sequência adicionado! Agora você tem {{count}}.',
+        essentialBadge: 'Essencial',
+        shieldInStock: 'Em estoque: {{count}} • Ativação imediata',
         emptyStore: 'Você ainda não tem recompensas. Crie sua primeira recompensa personalizada abaixo!',
       },
       newReward: {
         title: 'Nova Recompensa',
         editTitle: 'Editar Recompensa',
+        editShieldTitle: 'Configurar Escudo de Sequência',
+        systemShieldNote: 'Item essencial fixo da loja (não pode ser excluído). Defina o custo em moedas de acordo com a sua rotina.',
         defaultTitle: 'Nova Recompensa',
         iconLabel: 'Ícone da recompensa',
         nameLabel: 'Nome da recompensa',
@@ -370,7 +375,7 @@ const resources = {
           'Se você perder algum hábito no fechamento do dia, 1 Escudo de Sequência é usado automaticamente para cancelar todas as penalidades de moedas e manter sua sequência intacta.',
         howToEarnTitle: 'Como ganhar escudos grátis',
         howToEarnDesc:
-          'Você ganha +1 Escudo de Sequência grátis automaticamente a cada 5 níveis de XP. Seu próximo escudo grátis chega no Nível {{nextLevel}}.',
+          'Você começa com 2 escudos grátis, ganha +1 grátis a cada 5 níveis de XP (próximo no Nível {{nextLevel}}) e também pode comprar escudos extras na aba Recompensas.',
         gotIt: 'Entendi',
       },
       pwa: {
@@ -724,11 +729,16 @@ const resources = {
         pinned: 'Pinned goal',
         pinnedToast: '{{title}} pinned as your goal!',
         redeemedToast: 'Voucher "{{title}}" added to My Vouchers!',
+        shieldPurchasedToast: '+1 Streak Shield added! You now have {{count}}.',
+        essentialBadge: 'Essential',
+        shieldInStock: 'In stock: {{count}} • Instant activation',
         emptyStore: 'You have no rewards yet. Craft your first personal reward below!',
       },
       newReward: {
         title: 'New Reward',
         editTitle: 'Edit Reward',
+        editShieldTitle: 'Configure Streak Shield',
+        systemShieldNote: 'Permanent essential store item (cannot be deleted). Customize the coin price to match your routine.',
         defaultTitle: 'New Reward',
         iconLabel: 'Reward icon',
         nameLabel: 'Reward name',
@@ -890,7 +900,7 @@ const resources = {
           'If you miss a habit at end-of-day rollover, 1 Streak Shield is automatically consumed to waive all coin penalties and protect your streak.',
         howToEarnTitle: 'How to earn free shields',
         howToEarnDesc:
-          'You automatically earn +1 free Streak Shield every 5 XP levels. Your next free shield unlocks at Level {{nextLevel}}.',
+          'You start with 2 free shields, earn +1 free every 5 XP levels (next at Level {{nextLevel}}), and can also buy extra shields anytime in Rewards.',
         gotIt: 'Got it',
       },
       pwa: {
@@ -1244,11 +1254,16 @@ const resources = {
         pinned: 'Meta fijada',
         pinnedToast: '¡{{title}} fijada como meta!',
         redeemedToast: '¡Vale "{{title}}" añadido a Mis Vales!',
+        shieldPurchasedToast: '¡+1 Escudo de Racha añadido! Ahora tienes {{count}}.',
+        essentialBadge: 'Esencial',
+        shieldInStock: 'En inventario: {{count}} • Activación inmediata',
         emptyStore: 'Aún no tienes recompensas. ¡Crea tu primera recompensa abajo!',
       },
       newReward: {
         title: 'Nueva Recompensa',
         editTitle: 'Editar Recompensa',
+        editShieldTitle: 'Configurar Escudo de Racha',
+        systemShieldNote: 'Artículo esencial fijo de la tienda (no se puede eliminar). Personaliza el precio en monedas según tu rutina.',
         defaultTitle: 'Nueva Recompensa',
         iconLabel: 'Ícono de la recompensa',
         nameLabel: 'Nombre de la recompensa',
@@ -1410,7 +1425,7 @@ const resources = {
           'Si fallas algún hábito al cierre del día, se usa automáticamente 1 Escudo de Racha para anular todas las penalizaciones de monedas y proteger tu racha.',
         howToEarnTitle: 'Cómo ganar escudos gratis',
         howToEarnDesc:
-          'Ganas +1 Escudo de Racha gratis cada 5 niveles de XP. Tu próximo escudo gratis llega en el Nivel {{nextLevel}}.',
+          'Comienzas con 2 escudos gratis, ganas +1 gratis cada 5 niveles de XP (próximo en Nivel {{nextLevel}}) y también puedes comprar escudos extra en Recompensas.',
         gotIt: 'Entendido',
       },
       pwa: {

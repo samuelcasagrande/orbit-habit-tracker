@@ -509,7 +509,10 @@ export const HomeScreen: React.FC = () => {
   const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const perfectDayClaimedToday = hasPerfectDayBonusForDate(ledger, todayKey);
 
-  const pinnedGoal = rewards.find((r) => r.isPinned) ?? rewards[0];
+  const pinnedGoal =
+    rewards.find((r) => r.isPinned) ??
+    rewards.find((r) => r.systemItemType !== 'streak_shield') ??
+    rewards[0];
   const coinsRemainingForGoal = pinnedGoal ? Math.max(0, pinnedGoal.costCoins - profile.coins) : 0;
 
   const firstName = profile.displayName.trim().split(/\s+/)[0] || profile.displayName;

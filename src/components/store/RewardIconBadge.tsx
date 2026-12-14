@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getRewardIconSrc } from '../../assets/clay';
+import { CLAY_ASSETS, getRewardIconSrc } from '../../assets/clay';
 import {
   DEFAULT_REWARD_ICON_SLUG,
   FALLBACK_REWARD_ICONS,
@@ -46,7 +46,8 @@ export const RewardIconBadge: React.FC<RewardIconBadgeProps> = ({
   fillContainer = false,
 }) => {
   const resolvedSlug = resolveRewardIconSlug(iconKey);
-  const targetUrl = getRewardIconStorageUrl(resolvedSlug, icons);
+  const isSystemShield = resolvedSlug === 'streak_shield';
+  const targetUrl = isSystemShield ? '' : getRewardIconStorageUrl(resolvedSlug, icons);
   const legacyKey = SLUG_TO_LEGACY_ASSET[resolvedSlug];
 
   const [imgFailed, setImgFailed] = useState<boolean>(
@@ -61,6 +62,24 @@ export const RewardIconBadge: React.FC<RewardIconBadgeProps> = ({
 
   const canTryRemote = Boolean(targetUrl) && !imgFailed && !failedRewardUrls.has(targetUrl);
   const radiusClass = shape === 'circle' ? 'rounded-full' : 'rounded-xl';
+
+  if (isSystemShield) {
+    return (
+      <div
+        style={fillContainer ? undefined : { width: `${size}px`, height: `${size}px` }}
+        className={`relative shrink-0 ${
+          fillContainer ? 'h-full w-full' : ''
+        } ${radiusClass} overflow-hidden flex items-center justify-center bg-ordem-container/40 border border-ordem/40 ${className}`}
+      >
+        <img
+          src={CLAY_ASSETS.clayShield}
+          alt={alt}
+          draggable={false}
+          className="h-full w-full object-cover rounded-lg"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

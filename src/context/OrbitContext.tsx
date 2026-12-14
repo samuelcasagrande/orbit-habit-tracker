@@ -105,6 +105,23 @@ function upsertLocalHabitLog(
   return [nextEntry, ...logs];
 }
 
+function sortRewardsWithSystemFirst(rewards: Reward[]): Reward[] {
+  return [...rewards].sort((a, b) => {
+    const aSys = a.systemItemType === 'streak_shield' ? 0 : 1;
+    const bSys = b.systemItemType === 'streak_shield' ? 0 : 1;
+    if (aSys !== bSys) return aSys - bSys;
+    return a.costCoins - b.costCoins || a.title.localeCompare(b.title);
+  });
+}
+
+function ensureSystemShieldReward(rewards: Reward[]): Reward[] {
+  const hasShield = rewards.some((r) => r.systemItemType === 'streak_shield');
+  if (hasShield) return sortRewardsWithSystemFirst(rewards);
+  const defaultShield = INITIAL_REWARDS.find((r) => r.systemItemType === 'streak_shield');
+  if (!defaultShield) return sortRewardsWithSystemFirst(rewards);
+  return sortRewardsWithSystemFirst([defaultShield, ...rewards]);
+}
+
 function loadLocalDemoState(defaultLang: Language): PersistedOrbitState {
   if (typeof window !== 'undefined') {
     try {
@@ -121,7 +138,7 @@ function loadLocalDemoState(defaultLang: Language): PersistedOrbitState {
             },
             habits: parsed.habits,
             habitLogs: Array.isArray(parsed.habitLogs) ? parsed.habitLogs : INITIAL_HABIT_LOGS,
-            rewards: parsed.rewards,
+            rewards: ensureSystemShieldReward(parsed.rewards),
             availableVouchers: parsed.availableVouchers ?? INITIAL_AVAILABLE_VOUCHERS,
             historyVouchers: parsed.historyVouchers ?? INITIAL_HISTORY_VOUCHERS,
             ledger: parsed.ledger ?? INITIAL_LEDGER,
@@ -200,7 +217,12 @@ interface OrbitContextValue {
   updateReward: (rewardId: string, updates: Omit<Reward, 'id' | 'purchaseTimestamps'>) => void;
   deleteReward: (rewardId: string) => void;
   pinReward: (rewardId: string) => void;
-  purchaseReward: (rewardId: string) => { ok: boolean; reason?: string };
+  purchaseReward: (rewardId: string) => {
+    ok: boolean;
+    reason?: string;
+    grantedShield?: boolean;
+    newShieldCount?: number;
+  };
   redeemVoucher: (voucherId: string) => void;
   updateProfileOnboarding: (displayName: string, age: number, avatar: AvatarConfig) => void;
   toggleNotificationPref: (key: keyof NotificationPrefs) => void;
@@ -986,9 +1008,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const normalized = reward.isPinned
           ? prev.rewards.map((r) => ({ ...r, isPinned: false }))
           : prev.rewards;
-        const sorted = [...normalized, newReward].sort(
-          (a, b) => a.costCoins - b.costCoins || a.title.localeCompare(b.title)
-        );
+        const sorted = sortRewardsWithSystemFirst([...normalized, newReward]);
         return { ...prev, rewards: sorted };
       });
       if (cloudUserId) {
@@ -1004,10 +1024,14 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const existing = prev.rewards.find((r) => r.id === rewardId);
         if (!existing) return prev;
 
+        const isSystemShield = existing.systemItemType === 'streak_shield';
         const merged: Reward = {
           ...existing,
           ...updates,
           id: rewardId,
+          iconKey: isSystemShield ? 'streak_shield' : updates.iconKey,
+          isRecurring: isSystemShield ? true : updates.isRecurring,
+          systemItemType: existing.systemItemType ?? null,
           purchaseTimestamps: existing.purchaseTimestamps ?? [],
         };
 
@@ -1016,9 +1040,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return updates.isPinned ? { ...r, isPinned: false } : r;
         });
 
-        const sorted = normalized.sort(
-          (a, b) => a.costCoins - b.costCoins || a.title.localeCompare(b.title)
-        );
+        const sorted = sortRewardsWithSystemFirst(normalized);
 
         if (cloudUserId) {
           void updateRewardInCloud(cloudUserId, merged);
@@ -1032,15 +1054,19 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteReward = useCallback(
     (rewardId: string) => {
+      const target = state.rewards.find((r) => r.id === rewardId);
+      if (target?.systemItemType === 'streak_shield') return;
       setState((prev) => ({
         ...prev,
-        rewards: prev.rewards.filter((r) => r.id !== rewardId),
+        rewards: prev.rewards.filter(
+          (r) => r.id !== rewardId || r.systemItemType === 'streak_shield'
+        ),
       }));
       if (cloudUserId) {
         void archiveRewardInCloud(cloudUserId, rewardId);
       }
     },
-    [cloudUserId]
+    [cloudUserId, state.rewards]
   );
 
   const pinReward = useCallback(
@@ -1060,7 +1086,9 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const purchaseReward = useCallback(
-    (rewardId: string): { ok: boolean; reason?: string } => {
+    (
+      rewardId: string
+    ): { ok: boolean; reason?: string; grantedShield?: boolean; newShieldCount?: number } => {
       const target = state.rewards.find((r) => r.id === rewardId);
       if (!target) return { ok: false, reason: 'not_found' };
       if (state.profile.coins < target.costCoins) {
@@ -1073,8 +1101,53 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const now = new Date();
-      const expiresAtDate = new Date(now.getTime() + target.voucherExpiryDays * 24 * 60 * 60 * 1000);
       const nowIso = now.toISOString();
+      const isSystemShield = target.systemItemType === 'streak_shield';
+
+      if (isSystemShield) {
+        const shieldTitle =
+          state.profile.language === 'en'
+            ? 'Streak Shield'
+            : state.profile.language === 'es'
+              ? 'Escudo de Racha'
+              : 'Escudo de Sequência';
+
+        const newShieldCount = state.profile.streakShields + 1;
+        const newLedger: LedgerEntry = {
+          id: makeUuid(),
+          label: `${shieldTitle} (+1)`,
+          timestampLabel: formatTimeNow(state.profile.language),
+          effectiveDate: getLocalDateKey(),
+          amount: -target.costCoins,
+          eventType: 'reward_purchase',
+        };
+
+        setState((prev) => {
+          const nextProfile: UserProfile = {
+            ...prev.profile,
+            coins: Math.max(0, prev.profile.coins - target.costCoins),
+            streakShields: prev.profile.streakShields + 1,
+          };
+          if (cloudUserId) {
+            void syncProfileToCloud(cloudUserId, nextProfile);
+            void insertLedgerEntriesInCloud(cloudUserId, [newLedger]);
+          }
+          return {
+            ...prev,
+            profile: nextProfile,
+            rewards: prev.rewards.map((r) =>
+              r.id === rewardId
+                ? { ...r, purchaseTimestamps: [...(r.purchaseTimestamps ?? []), nowIso] }
+                : r
+            ),
+            ledger: [newLedger, ...prev.ledger],
+          };
+        });
+
+        return { ok: true, grantedShield: true, newShieldCount };
+      }
+
+      const expiresAtDate = new Date(now.getTime() + target.voucherExpiryDays * 24 * 60 * 60 * 1000);
 
       const newVoucher: AvailableVoucher = {
         id: makeUuid(),
@@ -1120,7 +1193,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       return { ok: true };
     },
-    [state.profile.coins, state.profile.language, state.rewards, cloudUserId]
+    [state.profile.coins, state.profile.streakShields, state.profile.language, state.rewards, cloudUserId]
   );
 
   const redeemVoucher = useCallback(

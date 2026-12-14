@@ -189,6 +189,19 @@ export const INITIAL_HABITS: Habit[] = [
 
 export const INITIAL_REWARDS: Reward[] = [
   {
+    id: 'reward-streak-shield',
+    title: 'Escudo de Sequência',
+    iconKey: 'streak_shield',
+    costCoins: 80,
+    rarity: 'rare',
+    isPinned: false,
+    isRecurring: true,
+    weeklyLimit: null,
+    voucherExpiryDays: 15,
+    purchaseTimestamps: [],
+    systemItemType: 'streak_shield',
+  },
+  {
     id: 'reward-pizza',
     title: 'Pizza Artesanal',
     iconKey: 'pizza',
