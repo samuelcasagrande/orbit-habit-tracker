@@ -14,10 +14,12 @@ import { normalizeAvatarConfig } from '../components/avatar/UserAvatar';
 import {
   applyPermanentXp,
   evaluateDailyRollover,
+  evaluateInstantPerfectDayBonus,
   getHabitXpForDifficulty,
   getLocalDateKey,
   getOrbitWeekdayIndex,
   getRewardCooldownStatus,
+  hasPerfectDayBonusForDate,
   parseLocalDateKey,
 } from '../engine/gamificationEngine';
 import { formatTimeDisplay } from '../engine/scheduleEngine';
@@ -151,6 +153,15 @@ function formatShortDate(date: Date, lang: Language): string {
     .replace('.', '');
 }
 
+function formatPerfectDayToast(lang: Language, bonusCoins: number, bonusPercent: number): string {
+  if (lang === 'en') {
+    return `Perfect Day! +${bonusCoins} bonus coins (+${bonusPercent}%) earned!`;
+  }
+  if (lang === 'es') {
+    return `¡Día Perfecto! ¡+${bonusCoins} monedas de bono (+${bonusPercent}%) ganadas!`;
+  }
+  return `Dia Perfeito! +${bonusCoins} moedas de bônus (+${bonusPercent}%) garantidas!`;
+}
 function formatTimeNow(lang: Language): string {
   const now = new Date();
   const prefix = lang === 'en' ? 'Today' : lang === 'es' ? 'Hoy' : 'Hoje';
@@ -216,6 +227,13 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cloudUserId = isCloudMode && user ? user.id : null;
   const hydratedUserRef = useRef<string | null>(null);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  }, []);
+
   // Hydrate live state from Supabase Postgres when authenticated in Cloud Mode
   useEffect(() => {
     if (!cloudUserId || !user) {
@@ -248,6 +266,10 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             evaluatedDateKey: hydrated.profile.lastRolloverDate,
             evaluatedWeekdayIndex: getOrbitWeekdayIndex(evaluatedDate),
             newDateKey: todayKey,
+            alreadyClaimedPerfectDay: hasPerfectDayBonusForDate(
+              hydrated.ledger,
+              hydrated.profile.lastRolloverDate
+            ),
           });
           setState({
             ...hydrated,
@@ -262,7 +284,32 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           void syncProfileToCloud(cloudUserId, rolled.profile);
           void insertLedgerEntriesInCloud(cloudUserId, rolled.newLedgerEntries);
         } else {
-          setState(hydrated);
+          // Auto-reconcile instant Perfect Day Bonus if all today's scheduled habits are
+          // already 100% done and the bonus has not been paid for today yet.
+          const instant = evaluateInstantPerfectDayBonus({
+            profile: hydrated.profile,
+            habits: hydrated.habits,
+            ledger: hydrated.ledger,
+            todayKey,
+            timestampLabel: formatTimeNow(hydrated.profile.language),
+          });
+          if (instant.awarded && instant.ledgerEntry) {
+            setState({
+              ...hydrated,
+              profile: instant.profile,
+              ledger: [instant.ledgerEntry, ...hydrated.ledger],
+            });
+            void syncProfileToCloud(cloudUserId, instant.profile);
+            void insertLedgerEntriesInCloud(cloudUserId, [instant.ledgerEntry]);
+            const msg = formatPerfectDayToast(
+              instant.profile.language,
+              instant.bonusCoins,
+              instant.bonusPercent
+            );
+            window.setTimeout(() => showToast(msg), 250);
+          } else {
+            setState(hydrated);
+          }
         }
       })
       .finally(() => {
@@ -272,7 +319,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       cancelled = true;
     };
-  }, [cloudUserId, user, linkedProviders, i18n]);
+  }, [cloudUserId, user, linkedProviders, i18n, showToast]);
 
   // Persist local demo state to localStorage when NOT in live cloud mode
   useEffect(() => {
@@ -296,6 +343,10 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         evaluatedDateKey: state.profile.lastRolloverDate,
         evaluatedWeekdayIndex: getOrbitWeekdayIndex(evaluatedDate),
         newDateKey: todayKey,
+        alreadyClaimedPerfectDay: hasPerfectDayBonusForDate(
+          state.ledger,
+          state.profile.lastRolloverDate
+        ),
       });
 
       setState((prev) => ({
@@ -308,13 +359,6 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setRolloverSummary(result.summary);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3200);
   }, []);
 
   const dismissRolloverSummary = useCallback(() => setRolloverSummary(null), []);
@@ -416,7 +460,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, nextVal, nextDone);
 
-        const { nextState, createdLedger } = applyEconomyUpdate(
+        const { nextState: baseNextState, createdLedger } = applyEconomyUpdate(
           { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: nextDone ? target.rewardCoins : -target.rewardCoins,
@@ -427,19 +471,45 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         );
 
+        let finalState = baseNextState;
+        const ledgersToSync: LedgerEntry[] = createdLedger ? [createdLedger] : [];
+
+        if (nextDone) {
+          const instant = evaluateInstantPerfectDayBonus({
+            profile: finalState.profile,
+            habits: finalState.habits,
+            ledger: finalState.ledger,
+            timestampLabel: formatTimeNow(finalState.profile.language),
+          });
+          if (instant.awarded && instant.ledgerEntry) {
+            finalState = {
+              ...finalState,
+              profile: instant.profile,
+              ledger: [instant.ledgerEntry, ...finalState.ledger],
+            };
+            ledgersToSync.push(instant.ledgerEntry);
+            const msg = formatPerfectDayToast(
+              instant.profile.language,
+              instant.bonusCoins,
+              instant.bonusPercent
+            );
+            window.setTimeout(() => showToast(msg), 0);
+          }
+        }
+
         if (cloudUserId) {
           void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, nextDone);
           if (isOneTime) {
             void updateHabitCompletedOnceInCloud(cloudUserId, habitId, nextCompletedOnceAt ?? null);
           }
-          void syncProfileToCloud(cloudUserId, nextState.profile);
-          if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
+          void syncProfileToCloud(cloudUserId, finalState.profile);
+          if (ledgersToSync.length > 0) void insertLedgerEntriesInCloud(cloudUserId, ledgersToSync);
         }
 
-        return nextState;
+        return finalState;
       });
     },
-    [applyEconomyUpdate, cloudUserId]
+    [applyEconomyUpdate, cloudUserId, showToast]
   );
 
   const incrementCounterHabit = useCallback(
@@ -474,7 +544,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return { ...prev, habits: updatedHabits, habitLogs: updatedLogs };
         }
 
-        const { nextState, createdLedger } = applyEconomyUpdate(
+        const { nextState: baseNextState, createdLedger } = applyEconomyUpdate(
           { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: target.rewardCoins,
@@ -485,19 +555,42 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         );
 
+        let finalState = baseNextState;
+        const ledgersToSync: LedgerEntry[] = createdLedger ? [createdLedger] : [];
+        const instant = evaluateInstantPerfectDayBonus({
+          profile: finalState.profile,
+          habits: finalState.habits,
+          ledger: finalState.ledger,
+          timestampLabel: formatTimeNow(finalState.profile.language),
+        });
+        if (instant.awarded && instant.ledgerEntry) {
+          finalState = {
+            ...finalState,
+            profile: instant.profile,
+            ledger: [instant.ledgerEntry, ...finalState.ledger],
+          };
+          ledgersToSync.push(instant.ledgerEntry);
+          const msg = formatPerfectDayToast(
+            instant.profile.language,
+            instant.bonusCoins,
+            instant.bonusPercent
+          );
+          window.setTimeout(() => showToast(msg), 0);
+        }
+
         if (cloudUserId) {
           void upsertHabitLogInCloud(cloudUserId, habitId, nextVal, true);
           if (isOneTime) {
             void updateHabitCompletedOnceInCloud(cloudUserId, habitId, nextCompletedOnceAt ?? null);
           }
-          void syncProfileToCloud(cloudUserId, nextState.profile);
-          if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
+          void syncProfileToCloud(cloudUserId, finalState.profile);
+          if (ledgersToSync.length > 0) void insertLedgerEntriesInCloud(cloudUserId, ledgersToSync);
         }
 
-        return nextState;
+        return finalState;
       });
     },
-    [applyEconomyUpdate, cloudUserId]
+    [applyEconomyUpdate, cloudUserId, showToast]
   );
 
   const decrementCounterHabit = useCallback(
@@ -587,7 +680,7 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const updatedLogs = upsertLocalHabitLog(prev.habitLogs, habitId, target.targetValue, true);
 
-        const { nextState, createdLedger } = applyEconomyUpdate(
+        const { nextState: baseNextState, createdLedger } = applyEconomyUpdate(
           { ...prev, habits: updatedHabits, habitLogs: updatedLogs },
           {
             coinDelta: target.rewardCoins,
@@ -598,19 +691,42 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         );
 
+        let finalState = baseNextState;
+        const ledgersToSync: LedgerEntry[] = createdLedger ? [createdLedger] : [];
+        const instant = evaluateInstantPerfectDayBonus({
+          profile: finalState.profile,
+          habits: finalState.habits,
+          ledger: finalState.ledger,
+          timestampLabel: formatTimeNow(finalState.profile.language),
+        });
+        if (instant.awarded && instant.ledgerEntry) {
+          finalState = {
+            ...finalState,
+            profile: instant.profile,
+            ledger: [instant.ledgerEntry, ...finalState.ledger],
+          };
+          ledgersToSync.push(instant.ledgerEntry);
+          const msg = formatPerfectDayToast(
+            instant.profile.language,
+            instant.bonusCoins,
+            instant.bonusPercent
+          );
+          window.setTimeout(() => showToast(msg), 0);
+        }
+
         if (cloudUserId) {
           void upsertHabitLogInCloud(cloudUserId, habitId, target.targetValue, true);
           if (isOneTime) {
             void updateHabitCompletedOnceInCloud(cloudUserId, habitId, nextCompletedOnceAt ?? null);
           }
-          void syncProfileToCloud(cloudUserId, nextState.profile);
-          if (createdLedger) void insertLedgerEntriesInCloud(cloudUserId, [createdLedger]);
+          void syncProfileToCloud(cloudUserId, finalState.profile);
+          if (ledgersToSync.length > 0) void insertLedgerEntriesInCloud(cloudUserId, ledgersToSync);
         }
 
-        return nextState;
+        return finalState;
       });
     },
-    [applyEconomyUpdate, cloudUserId]
+    [applyEconomyUpdate, cloudUserId, showToast]
   );
 
   const toggleEpicStep = useCallback(
@@ -1108,11 +1224,13 @@ export const OrbitProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const simulateDayRollover = useCallback(() => {
     setState((prev) => {
       const todayKey = getLocalDateKey();
+      const evaluatedKey = prev.profile.lastRolloverDate || todayKey;
       const result = evaluateDailyRollover({
         profile: prev.profile,
         habits: prev.habits,
-        evaluatedDateKey: prev.profile.lastRolloverDate || todayKey,
+        evaluatedDateKey: evaluatedKey,
         newDateKey: todayKey,
+        alreadyClaimedPerfectDay: hasPerfectDayBonusForDate(prev.ledger, evaluatedKey),
       });
 
       const cloudLedgers = result.newLedgerEntries.map((entry) => ({

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { CLAY_ASSETS } from '../../assets/clay';
 import { useOrbit } from '../../context/OrbitContext';
 import { useTranslation } from 'react-i18next';
@@ -9,14 +10,18 @@ interface CoinChipProps {
 }
 
 export const CoinChip: React.FC<CoinChipProps> = ({ onClick, className = '' }) => {
+  const navigate = useNavigate();
   const { profile, formatNumber } = useOrbit();
   const { t } = useTranslation();
+
+  const handleClick = onClick ?? (() => navigate('/perfil?section=extrato'));
 
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={handleClick}
       aria-label={`${t('currencyCap')}: ${formatNumber(profile.coins)}`}
+      title={t('profile.ledger')}
       className={`inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high border border-outline-variant px-3 py-1.5 transition-colors duration-state-change hover:bg-moeda-container ${className}`}
     >
       <img src={CLAY_ASSETS.clayCoin} alt="" aria-hidden="true" className="h-6 w-6 shrink-0" />

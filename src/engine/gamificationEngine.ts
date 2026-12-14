@@ -8,7 +8,7 @@ import type {
   RolloverSummary,
   UserProfile,
 } from '../types/orbit';
-import { isHabitScheduledOnDate } from './scheduleEngine';
+import { isHabitScheduledOnDate, isOneTimeHabitRetired } from './scheduleEngine';
 
 /**
  * Local calendar date key (YYYY-MM-DD) in the user's browser timezone.
@@ -224,6 +224,99 @@ function formatRolloverDateLabel(dateKey: string, lang: UserProfile['language'])
     .replace(/\./g, '');
 }
 
+export function hasPerfectDayBonusForDate(ledger: LedgerEntry[], dateKey: string): boolean {
+  return ledger.some(
+    (entry) => entry.eventType === 'perfect_day' && (entry.effectiveDate ?? '') === dateKey
+  );
+}
+
+/**
+ * Evaluates whether the user has just reached 100% completion of all recurring/one-time habits
+ * scheduled for `todayKey` and is eligible for an immediate Perfect Day Bonus payout.
+ *
+ * - Strictly ignores Epic Missions and habits scheduled for other days.
+ * - Guards against double-payout using `hasPerfectDayBonusForDate(ledger, todayKey)`.
+ */
+export function evaluateInstantPerfectDayBonus(params: {
+  profile: UserProfile;
+  habits: Habit[];
+  ledger: LedgerEntry[];
+  todayKey?: string;
+  timestampLabel: string;
+}): {
+  awarded: boolean;
+  bonusCoins: number;
+  bonusPercent: number;
+  profile: UserProfile;
+  ledgerEntry?: LedgerEntry;
+} {
+  const { profile, habits, ledger, todayKey = getLocalDateKey(), timestampLabel } = params;
+
+  if (hasPerfectDayBonusForDate(ledger, todayKey)) {
+    return {
+      awarded: false,
+      bonusCoins: 0,
+      bonusPercent: getPerfectDayBonusPercent(profile.level),
+      profile,
+    };
+  }
+
+  const scheduledToday = habits.filter(
+    (h) =>
+      h.type === 'recurring' &&
+      !isOneTimeHabitRetired(h, todayKey) &&
+      isHabitScheduledOnDate(h, todayKey)
+  );
+
+  if (scheduledToday.length === 0 || !scheduledToday.every((h) => h.isCompletedToday)) {
+    return {
+      awarded: false,
+      bonusCoins: 0,
+      bonusPercent: getPerfectDayBonusPercent(profile.level),
+      profile,
+    };
+  }
+
+  const dayEarnedCoins = scheduledToday.reduce((sum, h) => sum + Math.max(0, h.rewardCoins), 0);
+  const bonusPercent = getPerfectDayBonusPercent(profile.level);
+  const bonusCoins = Math.max(1, Math.round((dayEarnedCoins * bonusPercent) / 100));
+  const shortDate = formatRolloverDateLabel(todayKey, profile.language);
+
+  const label =
+    profile.language === 'en'
+      ? `Perfect Day Bonus (+${bonusPercent}%) • ${shortDate}`
+      : profile.language === 'es'
+        ? `Bono Día Perfecto (+${bonusPercent}%) • ${shortDate}`
+        : `Bônus de Dia Perfeito (+${bonusPercent}%) • ${shortDate}`;
+
+  const ledgerEntry: LedgerEntry = {
+    id: makeUuid(),
+    label,
+    timestampLabel,
+    effectiveDate: todayKey,
+    amount: bonusCoins,
+    eventType: 'perfect_day',
+  };
+
+  const nextStreak = Math.max(1, profile.currentStreak);
+  const updatedProfile: UserProfile = {
+    ...profile,
+    coins: profile.coins + bonusCoins,
+    currentStreak: nextStreak,
+    bestStreak: Math.max(profile.bestStreak, nextStreak),
+    perfectDaysCount: profile.perfectDaysCount + 1,
+    perfectDayBonusPercent: bonusPercent,
+  };
+
+  return {
+    awarded: true,
+    bonusCoins,
+    bonusPercent,
+    profile: updatedProfile,
+    ledgerEntry,
+  };
+}
+
 /**
  * Evaluates Daily Rollover for a completed calendar day:
  * - Active Streak counts consecutive days with >= 1 scheduled habit completed (or Streak Shield).
@@ -236,6 +329,7 @@ export function evaluateDailyRollover(params: {
   evaluatedDateKey: string;
   evaluatedWeekdayIndex?: number; // 0=Mon..6=Sun; if omitted evaluates all recurring habits
   newDateKey: string;
+  alreadyClaimedPerfectDay?: boolean;
 }): {
   profile: UserProfile;
   habits: Habit[];
@@ -243,7 +337,14 @@ export function evaluateDailyRollover(params: {
   summary: RolloverSummary;
   heatmapLevel: number;
 } {
-  const { profile, habits, evaluatedDateKey, evaluatedWeekdayIndex, newDateKey } = params;
+  const {
+    profile,
+    habits,
+    evaluatedDateKey,
+    evaluatedWeekdayIndex,
+    newDateKey,
+    alreadyClaimedPerfectDay = false,
+  } = params;
 
   const recurringHabits = habits.filter((h) => h.type === 'recurring');
   const scheduledHabits =
@@ -301,6 +402,37 @@ export function evaluateDailyRollover(params: {
     const bonusPercent = getPerfectDayBonusPercent(profile.level);
     const bonusCoins = Math.max(1, Math.round((dayEarnedCoins * bonusPercent) / 100));
     const nextStreak = Math.max(1, profile.currentStreak);
+
+    // If the user already claimed the instant Perfect Day Bonus during the day,
+    // advance the rollover date without double-paying coins or double-counting perfectDaysCount.
+    if (alreadyClaimedPerfectDay) {
+      const updatedProfile: UserProfile = {
+        ...profile,
+        currentStreak: nextStreak,
+        bestStreak: Math.max(profile.bestStreak, nextStreak),
+        perfectDayBonusPercent: bonusPercent,
+        lastRolloverDate: newDateKey,
+      };
+
+      return {
+        profile: updatedProfile,
+        habits: resetHabits,
+        newLedgerEntries: [],
+        heatmapLevel: 3,
+        summary: {
+          dateEvaluated: evaluatedDateKey,
+          outcome: 'perfect_day',
+          completedCount: completedHabits.length,
+          scheduledCount: scheduledHabits.length,
+          missedHabits: [],
+          perfectDayBonusCoins: bonusCoins,
+          totalPenaltyCoins: 0,
+          shieldConsumed: false,
+          newStreak: nextStreak,
+          shieldsRemaining: updatedProfile.streakShields,
+        },
+      };
+    }
 
     const updatedProfile: UserProfile = {
       ...profile,

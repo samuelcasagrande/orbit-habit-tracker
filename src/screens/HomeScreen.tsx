@@ -11,7 +11,7 @@ import { CoinChip, ShieldChip } from '../components/ui/EconomyChips';
 import { InstallPwaBanner } from '../components/pwa/PwaStatusWidgets';
 import { CLAY_ASSETS } from '../assets/clay';
 import { useOrbit } from '../context/OrbitContext';
-import { getLocalDateKey } from '../engine/gamificationEngine';
+import { getLocalDateKey, hasPerfectDayBonusForDate } from '../engine/gamificationEngine';
 import {
   formatTimeDisplay,
   isHabitScheduledOnDate,
@@ -471,6 +471,7 @@ export const HomeScreen: React.FC = () => {
     profile,
     habits,
     rewards,
+    ledger,
     toggleHabitCheck,
     incrementCounterHabit,
     decrementCounterHabit,
@@ -506,6 +507,7 @@ export const HomeScreen: React.FC = () => {
   const completedCount = recurringHabits.filter((h) => h.isCompletedToday).length;
   const totalCount = recurringHabits.length;
   const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const perfectDayClaimedToday = hasPerfectDayBonusForDate(ledger, todayKey);
 
   const pinnedGoal = rewards.find((r) => r.isPinned) ?? rewards[0];
   const coinsRemainingForGoal = pinnedGoal ? Math.max(0, pinnedGoal.costCoins - profile.coins) : 0;
@@ -551,7 +553,7 @@ export const HomeScreen: React.FC = () => {
           {/* Chips: Streak Shield & Coin Balance */}
           <div className="flex items-center gap-gutter-sm">
             <ShieldChip onClick={() => setShieldModalOpen(true)} />
-            <CoinChip onClick={() => navigate('/loja')} />
+            <CoinChip />
           </div>
         </div>
 
@@ -616,10 +618,16 @@ export const HomeScreen: React.FC = () => {
                     {t('home.perfectDayBonus')}
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-1 font-label text-label-sm text-on-moeda-container bg-moeda-container px-2.5 py-0.5 rounded-full tabular-nums">
+                <span
+                  className={`inline-flex items-center gap-1 font-label text-label-sm px-2.5 py-0.5 rounded-full tabular-nums ${
+                    perfectDayClaimedToday
+                      ? 'text-on-vitalidade-container bg-vitalidade-container'
+                      : 'text-on-moeda-container bg-moeda-container'
+                  }`}
+                >
                   {t('home.perfectDayBadge', { percent: profile.perfectDayBonusPercent })}
                   <img src={CLAY_ASSETS.clayCoin} alt={t('currency')} className="h-5 w-5 shrink-0" />
-                  {t('home.perfectDaySuffix')}
+                  {perfectDayClaimedToday ? t('home.perfectDayClaimed') : t('home.perfectDaySuffix')}
                 </span>
               </div>
 

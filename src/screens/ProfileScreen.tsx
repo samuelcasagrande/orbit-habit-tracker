@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../components/layout/AppShell';
 import { UserAvatar } from '../components/avatar/UserAvatar';
@@ -60,12 +60,23 @@ function formatDateTooltip(dateKey: string, lang: Language): string {
 export const ProfileScreen: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { profile, habits, habitLogs, ledger, formatNumber } = useOrbit();
 
   const [shieldModalOpen, setShieldModalOpen] = useState(false);
   const [showRuleInfo, setShowRuleInfo] = useState<'streak' | 'perfect' | null>(null);
   const [periodFilter, setPeriodFilter] = useState<ProfilePeriodFilter>('all');
   const [selectedHabitId, setSelectedHabitId] = useState<string>('all');
+  const ledgerSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get('section') === 'extrato') {
+      const id = window.setTimeout(() => {
+        ledgerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+      return () => window.clearTimeout(id);
+    }
+  }, [searchParams]);
 
   const xpPercent = Math.min(100, Math.round((profile.xp / profile.xpForNextLevel) * 100));
   const attributeOrder: AttributeKey[] = ['vitality', 'intellect', 'order', 'creation'];
@@ -481,7 +492,12 @@ export const ProfileScreen: React.FC = () => {
         </section>
 
         {/* Coin Ledger Feed — Filtered by Period & Habit, Grouped by Effective Date */}
-        <section aria-labelledby="extrato-heading" className="flex flex-col gap-gutter-md">
+        <section
+          ref={ledgerSectionRef}
+          id="extrato"
+          aria-labelledby="extrato-heading"
+          className="scroll-mt-6 flex flex-col gap-gutter-md"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 id="extrato-heading" className="font-headline text-headline-md text-on-surface">
